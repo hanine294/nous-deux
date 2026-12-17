@@ -8,4 +8,4 @@ export const fbConfig = {
   appId: '1:770995515271:web:39697da23423737e94ad22',
 };
 export const vapidKey = 'BLewNm2piBkvxVNyQiZjq2EceY-ON4eXDka9F_chcsHG-mpQgBIqVmBzRaqJ9zNgYHhDmE6K1Bf6z3xgQv3xPg4';
-export const pushUrl = ''; // adresse du script Google d'envoi des notifs (à remplir)
+export const pushUrl = 'https://script.google.com/macros/s/AKfycbxrVG_vn-4YBFNEbxjETMJBt2fK8dJt0IstkVj7_mtNw02ZWAV-Gx9aZ5Tmb6LV8KgK/exec'; // adresse du script Google d'envoi des notifs (à remplir)
