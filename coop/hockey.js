@@ -33,6 +33,7 @@ function play(api, ai) {
   let bigUntil = 0, star = null, nextStar = performance.now() + 9000 + Math.random() * 6000;
   let lastSnap = 0, lastMal = 0, lastMalSent = '', ended = false, startT = performance.now(), msg = '', msgUntil = 0, lastPts = { ...(api.g.pts || {}) };
   const sparks = [];
+  let retreatUntil = 0;
 
   if (!ai) api.root.innerHTML = `<div class="gpanel hk">
       <div class="hk-score"><span class="hk-them">${esc(api.them)} <b id="hk-t">0</b></span><small>Premier à ${WIN}</small><span class="hk-me">Toi <b id="hk-m">0</b></span></div>
@@ -83,13 +84,28 @@ function play(api, ai) {
     const sp = Math.hypot(p.vx, p.vy); if (sp > MAXV) { p.vx *= MAXV / sp; p.vy *= MAXV / sp; }
     return true;
   };
+  // palet coincé entre le poussoir et un bord/un coin : il glisse et s'échappe (sinon il reste collé)
+  const unpin = () => {
+    const d = Math.hypot(puck.x - mal.x, puck.y - mal.y);
+    if (d > PR + mal.r - 2) return;
+    const sx = puck.x < W / 2 ? 1 : -1, sy = puck.y < H / 2 ? 1 : -1;
+    const atX = puck.x <= PR + 1 || puck.x >= W - PR - 1, atY = puck.y <= PR + 1 || puck.y >= H - PR - 1;
+    let ex = atX ? 0 : sx * 0.3, ey = atY ? 0 : sy;
+    if (atX && atY) { ex = sx; ey = 0; if (Math.abs(mal.x - puck.x) > Math.abs(mal.y - puck.y)) { ex = 0; ey = sy; } }
+    else if (atX) ey = Math.sign(puck.y - mal.y) || sy; else if (atY) ex = Math.sign(puck.x - mal.x) || sx;
+    const n = Math.hypot(ex, ey) || 1; puck.vx = (ex / n) * 480; puck.vy = (ey / n) * 480;
+    // le poussoir ne peut pas rester sur le palet : on l'écarte
+    const R = PR + mal.r + 1, ux = (mal.x - puck.x) / (d || 1), uy = (mal.y - puck.y) / (d || 1);
+    mal.x = clamp(puck.x + (d ? ux : -sx) * R, mal.r, W - mal.r); mal.y = clamp(puck.y + (d ? uy : -sy) * R, yMin, yMax);
+    retreatUntil = performance.now() + 700;
+  };
   const stepPuck = (dt) => {
     const isOwner = owner === me;
     puck.x += puck.vx * dt; puck.y += puck.vy * dt;
     const f = Math.exp(-0.28 * dt); puck.vx *= f; puck.vy *= f;
     walls(puck, isOwner);
     if (isOwner) {
-      if (hit(puck, mal, mal)) { navigator.vibrate?.(12); if (performance.now() - lastSnap > 70) send(me); for (let k = 0; k < 5; k++) sparks.push({ x: puck.x, y: puck.y, a: Math.random() * 7, t: performance.now() }); }
+      if (hit(puck, mal, mal) && (walls(puck, isOwner), unpin(), true)) { navigator.vibrate?.(12); if (performance.now() - lastSnap > 70) send(me); for (let k = 0; k < 5; k++) sparks.push({ x: puck.x, y: puck.y, a: Math.random() * 7, t: performance.now() }); }
       // étoile bonus touchée par le palet
       if (star && Math.hypot(puck.x - star.x, puck.y - star.y) < PR + 16) {
         if (star.k === 'big') { bigUntil = performance.now() + 9000; say('⭐ Poussoir géant !'); }
@@ -130,7 +146,7 @@ function play(api, ai) {
     cv.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
   }
   // Orange (en solo) : défend son but, puis frappe vers le tien
-  let aiJit = 0;
+  let aiJit = 0, stuckT = 0, lastP = { x: 0, y: 0 };
   const think = () => {
     const homeY = myGoalY === 0 ? 80 : H - 80, oppGoal = { x: W / 2, y: H - myGoalY };
     if (owner === me && mine(puck.y)) {
@@ -138,9 +154,18 @@ function play(api, ai) {
       const dx = oppGoal.x - puck.x, dy = oppGoal.y - puck.y, d = Math.hypot(dx, dy) || 1;
       const behind = { x: puck.x - (dx / d) * (PR + MR0 + 4), y: puck.y - (dy / d) * (PR + MR0 + 4) };
       const close = Math.hypot(mal.x - behind.x, mal.y - behind.y) < 20 || Math.hypot(puck.vx, puck.vy) > 500;
-      if (close || towardMe) { tgt.x = puck.x + (dx / d) * 30 + aiJit; tgt.y = puck.y + (dy / d) * 30; }
+      // palet coincé (coin, bord, derrière le poussoir) : on ne peut pas se placer derrière → on fonce dessus
+      const reach = Math.hypot(clamp(behind.x, mal.r, W - mal.r) - behind.x, clamp(behind.y, yMin, yMax) - behind.y) > 4;
+      if (Math.hypot(puck.x - lastP.x, puck.y - lastP.y) < 2.5) { stuckT += 1 / 60; } else stuckT = 0;
+      lastP = { x: puck.x, y: puck.y };
+      if (performance.now() < retreatUntil || (stuckT > 1.4 && stuckT < 2.3)) { tgt.x = W / 2 + (W / 2 - puck.x) * 0.3; tgt.y = H / 2 + dirToMe * H * 0.22; } // on recule pour reprendre de l'élan
+      else if (reach || stuckT >= 2.3) {
+        const ex = puck.x - mal.x, ey = puck.y - mal.y, ed = Math.hypot(ex, ey) || 1;
+        tgt.x = puck.x + (ex / ed) * 40; tgt.y = puck.y + (ey / ed) * 40;
+        if (stuckT > 3.6) stuckT = 0;
+      } else if (close || towardMe) { tgt.x = puck.x + (dx / d) * 30 + aiJit; tgt.y = puck.y + (dy / d) * 30; }
       else { tgt.x = behind.x; tgt.y = behind.y; }
-    } else { tgt.x = clamp(W / 2 + (puck.x - W / 2) * 0.6 + aiJit, W / 2 - GW / 2, W / 2 + GW / 2); tgt.y = homeY; }
+    } else { stuckT = 0; tgt.x = clamp(W / 2 + (puck.x - W / 2) * 0.6 + aiJit, W / 2 - GW / 2, W / 2 + GW / 2); tgt.y = homeY; }
   };
 
   // ---- dessin ----
@@ -179,6 +204,7 @@ function play(api, ai) {
 
   // ---- boucle ----
   let last = performance.now(), acc = 0;
+  if (ai) globalThis.__hkAI = { get puck() { return puck; }, get owner() { return owner; }, get mal() { return mal; }, place(x, y) { puck = { x, y, vx: 0, vy: 0, gd: 0, gb: '' }; send(me); } };
   const loop = (now) => {
     if (!cv.isConnected || ended) return;
     const dt = Math.min(0.05, (now - last) / 1000); last = now;
