@@ -33,7 +33,7 @@ const other = (r) => (r === 'a' ? 'b' : 'a');
 const today = (d = new Date()) => d.toLocaleDateString('sv-SE'); // AAAA-MM-JJ local
 
 // ---------------- Animal : calcul de l'état ----------------
-const RATES = { food: 4, joy: 3, clean: 2, energy: 7 }; // points perdus par heure
+const RATES = { food: 4, joy: 3, clean: 2, energy: 5 }; // points perdus par heure
 // Orange grandit avec son âge, en vrais jours (min = âge en jours pour atteindre l'étape)
 const STAGES = [
   { name: 'Bébé chaton', min: 0 }, { name: 'Petit chat', min: 14 },
