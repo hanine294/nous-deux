@@ -7,6 +7,8 @@ import { treats } from './treats.js';
 import { hockey } from './hockey.js';
 import { four, archery, foot } from './plato.js';
 import { crossword, spell } from './letters.js';
+import { hide } from './hide.js';
+import { golf } from './golf.js';
 export function rng(seed) { let s = seed >>> 0 || 1; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
 const html = (root, s) => { root.innerHTML = s; return root; };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -1414,6 +1416,6 @@ export const pictoLive = {
   },
 };
 
-export const LIVE_GAMES = [hockey, foot, archery, four, crossword, spell, pictoLive, treats, wordsearch, wordsduo, maze, levers, boat, sketch, safe, fishing];
+export const LIVE_GAMES = [hide, golf, hockey, foot, archery, four, crossword, spell, pictoLive, treats, wordsearch, wordsduo, maze, levers, boat, sketch, safe, fishing];
 export const SK_MODELS = MODELS;
 export const WIRE_ANSWER = wireAnswer;

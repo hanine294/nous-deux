@@ -74,4 +74,15 @@ function check(code) {
     if (h >= 20 && h < 23 && !(moods[day] && moods[day][r]) && once('mood-' + code + r + day, 20)) sendTo(code, r, 'Comment tu te sens aujourd’hui ? 💛', 'Dis-le dans Émotions, ça prend 5 secondes.', 'mood');
     if (h >= 12 && h < 22 && !(moods[yest] && moods[yest][r]) && once('moodY-' + code + r + day, 20)) sendTo(code, r, 'Tu as oublié ton humeur d’hier 💭', 'Tu as jusqu’à ce soir minuit pour la dire.', 'moodY');
   });
+  // Parent préféré du jour, annoncé le soir à tous les deux
+  const f = c.fav || {};
+  if (h >= 21 && h < 23 && f.date === day && (f.a || f.b) && c.members && c.members.a && c.members.b && once('fav-' + code + day, 20)) {
+    const win = f.a === f.b ? 'both' : f.a > f.b ? 'a' : 'b';
+    ['a', 'b'].forEach((r) => {
+      const o = r === 'a' ? 'b' : 'a', on = (c.members[o].name || 'l’autre');
+      if (win === 'both') sendTo(code, r, '🏆 Parents préférés du jour : vous deux !', name + ' vous a aimés autant l’un que l’autre aujourd’hui 💕', 'fav');
+      else if (win === r) sendTo(code, r, '🏆 Tu es le parent préféré de ' + name + ' aujourd’hui !', 'Bravo ! Tu peux prendre des photos avec lui dans l’album 📸', 'fav');
+      else sendTo(code, r, '🏆 ' + on + ' est le parent préféré de ' + name + ' aujourd’hui', 'Demain c’est ton tour ? Câlins et petits plats 😼', 'fav');
+    });
+  }
 }

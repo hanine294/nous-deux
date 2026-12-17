@@ -95,13 +95,15 @@ const SPOTS = [[74, 76, 9], [128, 124, 8], [86, 170, 10], [120, 160, 9], [64, 12
 const FLY = '<ellipse cx="-3" cy="-4" rx="4" ry="3" fill="#fff" stroke="#141014" stroke-width="1.5"/><ellipse cx="3" cy="-4" rx="4" ry="3" fill="#fff" stroke="#141014" stroke-width="1.5"/><circle r="3.5" fill="#141014"/>';
 
 // scale : taille d'Orange (0.55 bébé → 1 adulte), dirt 0..1, hungry, wet, hearts
-export function petSVG({ stage = 0, mood = 'ok', outfit, scale, dirt = 0, hungry = false, wet = false, hearts = false, awake = false }) {
+export function petSVG({ stage = 0, mood = 'ok', outfit, scale, dirt = 0, hungry = false, wet = false, hearts = false, awake = false, asleep = false, tired = false, sick = '' }) {
   scale = scale ?? [0.6, 0.75, 0.88, 1][stage];
   const wear = normWear(outfit);
-  const sleepy = !awake && stage === 0 && mood !== 'sad' && !hungry && dirt < 0.45;
+  const sleepy = asleep || (!awake && stage === 0 && mood !== 'sad' && !hungry && dirt < 0.45);
   const eyes = sleepy
     ? '<path d="M70 100 q10 8 20 0 M110 100 q10 8 20 0" fill="none" stroke="#2e2a33" stroke-width="4" stroke-linecap="round"/>'
-    : mood === 'sad'
+    : tired
+      ? '<path d="M68 100 h24 M108 100 h24" stroke="#2e2a33" stroke-width="4" stroke-linecap="round"/><path d="M70 100 q10 7 20 0 M110 100 q10 7 20 0" fill="#2e2a33"/><path d="M64 90 q14 -4 28 2 M108 92 q14 -6 28 -2" fill="none" stroke="#8d8f99" stroke-width="3" stroke-linecap="round"/>'
+      : mood === 'sad'
       ? '<ellipse cx="80" cy="102" rx="10" ry="12" fill="#2e2a33"/><ellipse cx="120" cy="102" rx="10" ry="12" fill="#2e2a33"/><circle cx="83" cy="98" r="4" fill="#fff"/><circle cx="123" cy="98" r="4" fill="#fff"/><path d="M64 84 l18 6 M136 84 l-18 6" stroke="#141014" stroke-width="3.5" stroke-linecap="round"/><path d="M127 114 q4 9 0 14 q-4 -5 0 -14" fill="#8fd0ff" stroke="#141014" stroke-width="1.5"/>'
       : mood === 'happy'
         ? '<path d="M68 104 q12 -12 24 0 M108 104 q12 -12 24 0" fill="none" stroke="#141014" stroke-width="4.5" stroke-linecap="round"/>'
@@ -119,6 +121,10 @@ export function petSVG({ stage = 0, mood = 'ok', outfit, scale, dirt = 0, hungry
   const growl = hungry ? '<path d="M150 150 l8 -4 l-2 8 l8 -4 M150 172 l8 -2 l-3 7 l8 -2" fill="none" stroke="#ff7a59" stroke-width="2.5" stroke-linecap="round"/>' : '';
   const thought = hungry ? `<g><circle cx="44" cy="58" r="4" fill="#fff" ${S(2)}/><circle cx="34" cy="46" r="6" fill="#fff" ${S(2)}/><ellipse cx="26" cy="22" rx="24" ry="18" fill="#fff" ${S(2.5)}/>
     <g transform="translate(26 22)"><path d="M-14 0 Q-4 -10 8 0 Q-4 10 -14 0 Z" fill="#6aa9ff" ${S(2)}/><path d="M8 0 l8 -7 v14 z" fill="#6aa9ff" ${S(2)}/><circle cx="-8" cy="-1" r="1.6" fill="#141014"/></g></g>` : '';
+  const sickSVG = sick === 'fever' ? '<circle cx="64" cy="114" r="10" fill="#ff5c6a" opacity=".55"/><circle cx="136" cy="114" r="10" fill="#ff5c6a" opacity=".55"/><g transform="rotate(-25 104 124)"><rect x="104" y="120" width="34" height="7" rx="3.5" fill="#fff" stroke="#141014" stroke-width="2"/><circle cx="138" cy="123.5" r="5" fill="#ff4d4d" stroke="#141014" stroke-width="2"/></g><path d="M70 72 q-3 -6 0 -10 M130 70 q3 -6 0 -10" stroke="#ff7a59" stroke-width="3" fill="none" stroke-linecap="round"/>'
+    : sick === 'thorn' ? '<path d="M114 188 l14 -10" stroke="#3a7a3a" stroke-width="4" stroke-linecap="round"/><path d="M124 180 l6 -1 l-2 5 z" fill="#3a7a3a"/><path d="M110 194 q-4 -10 6 -12" stroke="#ff5c6a" stroke-width="2.5" fill="none"/>'
+    : sick === 'sneeze' ? '<path d="M101 116 q-5 10 0 14 q5 -4 0 -14 z" fill="#bfe7ff" stroke="#141014" stroke-width="1.5"/><circle cx="64" cy="114" r="9" fill="#ff9aa8" opacity=".6"/><circle cx="136" cy="114" r="9" fill="#ff9aa8" opacity=".6"/>'
+    : sick === 'band' ? '<g transform="rotate(-20 120 186)"><rect x="106" y="180" width="28" height="11" rx="5" fill="#ffd6a5" stroke="#141014" stroke-width="2"/><circle cx="116" cy="185" r="1.3" fill="#c98a5a"/><circle cx="124" cy="185" r="1.3" fill="#c98a5a"/></g>' : '';
   const love = hearts ? `<g class="hrt">${heart(40, 40, 1.4, '#ff5c8a')}${heart(162, 30, 1.1, '#ff7aa2')}${heart(150, 70, 0.9, '#ff5c8a')}</g>` : '';
   const cid = 'pb' + ++uid;
   return (`<svg viewBox="0 0 200 200"><defs><clipPath id="pbody"><ellipse cx="100" cy="160" rx="40" ry="30"/></clipPath></defs>
@@ -145,7 +151,7 @@ export function petSVG({ stage = 0, mood = 'ok', outfit, scale, dirt = 0, hungry
     <circle cx="64" cy="114" r="7" fill="#ffb3c8" opacity=".6"/><circle cx="136" cy="114" r="7" fill="#ffb3c8" opacity=".6"/>
     <path d="M50 112 h-16 M50 118 l-15 4 M150 112 h16 M150 118 l15 4" stroke="#7d7f88" stroke-width="2" stroke-linecap="round"/>
     ${it('neck')?.svg || ''}${it('eyes')?.svg || ''}${it('head')?.svg || ''}
-    ${drops}${growl}
+    ${drops}${growl}${sickSVG}${tired && !sleepy ? '<ellipse cx="100" cy="124" rx="7" ry="9" fill="#6b2f3f" stroke="#2e2a33" stroke-width="2.5"/>' : ''}
   </g>${sleepy ? '<text x="140" y="60" font-size="18" fill="#9a8592" font-family="sans-serif">z</text><text x="152" y="44" font-size="13" fill="#9a8592" font-family="sans-serif">z</text>' : ''}${stink}${flies}</g>
   ${thought}${love}
   <style>.bounce{transform-origin:100px 190px;animation:b ${sleepy ? 3.2 : mood === 'sad' || hungry ? 3 : 1.6}s ease-in-out infinite}@keyframes b{0%,100%{transform:scaleY(1)}50%{transform:scaleY(.96)}}

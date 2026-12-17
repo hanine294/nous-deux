@@ -1,11 +1,80 @@
 // Les deux personnages, style « avatar dessiné à la main » : contours noirs nets, couleurs plates,
 // grande tête arrondie, gros yeux mi-clos à paupière lourde, sourcils épais, petite bouche ronde, pas de nez.
 // Corps entier. Dessinés d'après la description de la personne.
+import { WARDROBE } from './pet.js';
 export let HAIR = 4; // coiffure choisie (0 = l'ancienne)
 export const setHair = (n) => (HAIR = n);
 const INK = '#141014', JEAN = '#3f6db3', JEAN_D = '#2f568f', RED = '#d4202c', WHITE = '#fbfbfb', WHITE_D = '#dcdce2';
 const S = (w = 4.5) => `stroke="${INK}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"`;
 
+// ---------- La garde-robe des parents (c'est l'autre qui choisit !) ----------
+// Les accessoires tête / yeux / cou sont LES MÊMES que ceux d'Orange (pour être assortis), redessinés à la taille d'une tête humaine.
+// stage = étape de croissance d'Orange à partir de laquelle l'habit apparaît (la garde-robe se remplit quand il grandit).
+const PAT = {
+  heart: (c) => `<path d="M100 214 c-10 -10 -20 0 -10 10 l10 10 l10 -10 c10 -10 0 -20 -10 -10z" fill="${c}" ${S(2.5)}/>`,
+  stripes: (c) => [186, 204, 222, 238].map((y) => `<path d="M60 ${y} H140" stroke="${c}" stroke-width="8"/>`).join(''),
+  star: (c) => `<path d="M100 196 l6 13 l14 2 l-10 10 l3 14 l-13 -7 l-13 7 l3 -14 l-10 -10 l14 -2 z" fill="${c}" ${S(2.5)}/>`,
+  xmas: (c) => `<rect x="60" y="204" width="80" height="12" fill="#fff"/>${[70, 90, 110, 130].map((x) => `<path d="M${x} 228 l5 -8 l5 8 z" fill="#fff"/>`).join('')}`,
+  cat: (c) => `<g transform="translate(100 214)"><circle r="14" fill="#b3b5be" ${S(2.5)}/><path d="M-12 -6 l-3 -12 l10 6 M12 -6 l3 -12 l-10 6" fill="#b3b5be" ${S(2.5)}/><path d="M-6 -2 q3 3 6 0 M2 -2 q3 3 6 0" fill="none" ${S(2)}/></g>`,
+  num: (c) => `<text x="100" y="228" text-anchor="middle" font-size="26" font-weight="900" fill="${c}" font-family="sans-serif">7</text>`,
+  dots: (c) => [[76, 196], [96, 210], [118, 198], [128, 226], [84, 232], [106, 240], [70, 216]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="5" fill="${c}"/>`).join(''),
+  flowers: (c) => [[80, 200], [116, 214], [90, 244], [126, 254], [70, 266]].map(([x, y]) => `<g transform="translate(${x} ${y})">${[0, 1, 2, 3, 4].map((k) => `<circle cx="${(Math.cos(k * 1.26) * 5).toFixed(1)}" cy="${(Math.sin(k * 1.26) * 5).toFixed(1)}" r="3.5" fill="${c}"/>`).join('')}<circle r="2.5" fill="#ffd54d"/></g>`).join(''),
+  buttons: () => `<path d="M100 180 V246" stroke="#2f568f" stroke-width="3"/>${[194, 212, 230].map((y) => `<circle cx="106" cy="${y}" r="3" fill="#ffd54d" ${S(1.5)}/>`).join('')}`,
+};
+export const HWEAR = [
+  // Hauts
+  { id: 'tw', slot: 'top', label: 'T-shirt blanc', stage: 0, c: '#fbfbfb', d: '#dcdce2' },
+  { id: 'tshirt', slot: 'top', label: 'T-shirt cœur', stage: 0, c: '#ff9fb5', d: '#e57f98', pat: ['heart', '#fff'], match: 'tshirt' },
+  { id: 'hoodie', slot: 'top', label: 'Sweat menthe', stage: 0, c: '#7fd6c2', d: '#5fbfa9', match: 'hoodie' },
+  { id: 'xmas', slot: 'top', label: 'Pull de Noël', stage: 0, c: '#e5323f', d: '#b8242f', pat: ['xmas'], match: 'xmas' },
+  { id: 'pyjama', slot: 'top', label: 'Haut de pyjama', stage: 0, c: '#bfe6ff', d: '#9fcdeb', pat: ['star', '#ffd54d'], match: 'pyjama' },
+  { id: 'cattee', slot: 'top', label: 'T-shirt Orange', stage: 0, c: '#fff3c4', d: '#e8d9a0', pat: ['cat'] },
+  { id: 'stripes', slot: 'top', label: 'Pull rayé', stage: 1, c: '#fff', d: '#e6e6ee', pat: ['stripes', '#ff5c8a'], match: 'stripes' },
+  { id: 'jersey', slot: 'top', label: 'Maillot de foot', stage: 1, c: '#2fbf71', d: '#24995a', pat: ['num', '#fff'], match: 'jersey' },
+  { id: 'jeanjacket', slot: 'top', label: 'Veste en jean', stage: 1, c: '#3f6db3', d: '#2f568f', pat: ['buttons'], match: 'jeanjacket' },
+  { id: 'raincoat', slot: 'top', label: 'Ciré jaune', stage: 1, c: '#ffd54d', d: '#e8b923', match: 'raincoat' },
+  { id: 'black', slot: 'top', label: 'Pull noir chic', stage: 2, c: '#2e2a33', d: '#1d1a22' },
+  { id: 'lilac', slot: 'top', label: 'Pull lilas', stage: 2, c: '#c7b3ff', d: '#a892e8', pat: ['heart', '#ff7aa2'] },
+  { id: 'gold', slot: 'top', label: 'Chemise dorée', stage: 3, c: '#ffd54d', d: '#e8b923', pat: ['buttons'] },
+  // Bas
+  { id: 'jean', slot: 'bottom', label: 'Jean bleu', stage: 0, c: '#3f6db3', d: '#2f568f' },
+  { id: 'jog', slot: 'bottom', label: 'Jogging gris', stage: 0, c: '#9a9ca6', d: '#7d7f88' },
+  { id: 'pinkpants', slot: 'bottom', label: 'Pantalon rose', stage: 1, c: '#ff9fb5', d: '#e57f98' },
+  { id: 'beige', slot: 'bottom', label: 'Pantalon beige', stage: 1, c: '#e8d2b0', d: '#cdb38c' },
+  { id: 'pyjpants', slot: 'bottom', label: 'Bas de pyjama', stage: 0, c: '#bfe6ff', d: '#9fcdeb' },
+  { id: 'blackpants', slot: 'bottom', label: 'Pantalon noir', stage: 2, c: '#2e2a33', d: '#1d1a22' },
+  // Robes (elle)
+  { id: 'jeandress', slot: 'dress', label: 'Robe en jean', stage: 0, c: '#3f6db3', d: '#2f568f', her: true },
+  { id: 'dots', slot: 'dress', label: 'Robe à pois', stage: 0, c: '#ff7aa2', d: '#e05c86', pat: ['dots', '#fff'], her: true, match: 'dots' },
+  { id: 'flowerdress', slot: 'dress', label: 'Robe à fleurs', stage: 1, c: '#fff3c4', d: '#e8d9a0', pat: ['flowers', '#ff8fab'], her: true },
+  { id: 'reddress', slot: 'dress', label: 'Robe rouge', stage: 2, c: '#e5323f', d: '#b8242f', her: true },
+  { id: 'golddress', slot: 'dress', label: 'Robe de soirée', stage: 3, c: '#ffd54d', d: '#e8b923', pat: ['star', '#fff'], her: true },
+  // Chaussures
+  { id: 'whites', slot: 'shoes', label: 'Baskets blanches', stage: 0, c: '#fbfbfb', match: 'sneakers' },
+  { id: 'pinks', slot: 'shoes', label: 'Baskets roses', stage: 0, c: '#ff9fb5' },
+  { id: 'boots', slot: 'shoes', label: 'Bottes de pluie', stage: 0, c: '#ffd54d', match: 'boots' },
+  { id: 'slippers', slot: 'shoes', label: 'Chaussons lapin', stage: 0, c: '#ffc9d6', match: 'slippers' },
+  { id: 'brown', slot: 'shoes', label: 'Bottines marron', stage: 2, c: '#8b5e3c' },
+  // Accessoires pris dans la garde-robe d'Orange (assortis)
+  ...['bow', 'flower', 'beanie', 'santa', 'party', 'bunny', 'tiara', 'cap', 'cowboy', 'chef', 'headphones', 'hat', 'witch', 'crown'].map((id) => ({ id, slot: 'head', match: id })),
+  ...['hearts', 'round', 'nerd', 'stars', 'sun', 'mask', 'monocle'].map((id) => ({ id, slot: 'eyes', match: id })),
+  ...['scarf', 'bowtie', 'lei', 'locket', 'pearls', 'bandana', 'medal', 'tie'].map((id) => ({ id, slot: 'neck', match: id })),
+].map((w) => { const o = w.match && WARDROBE.find((x) => x.id === w.match); return { ...w, label: w.label || o?.label || w.id, stage: w.stage ?? o?.stage ?? 0, orange: o }; });
+export const HSLOTS = [{ id: 'top', label: 'Haut' }, { id: 'bottom', label: 'Bas' }, { id: 'dress', label: 'Robe' }, { id: 'shoes', label: 'Chaussures' }, { id: 'head', label: 'Tête' }, { id: 'eyes', label: 'Yeux' }, { id: 'neck', label: 'Cou' }];
+const HW = Object.fromEntries(HWEAR.map((w) => [w.id, w]));
+// accessoire d'Orange redessiné sur une tête humaine (tête plus haute, yeux plus écartés, cou plus bas)
+function accSVG(id, slot) {
+  const o = HW[id]?.orange; if (!o?.svg) return '';
+  if (slot === 'head') return `<g transform="translate(100 64) scale(1.08) translate(-100 -78)">${o.svg}</g>`;
+  if (slot === 'eyes') return `<g transform="translate(100 110) scale(1.3 1.15) translate(-100 -100)">${o.svg}</g>`;
+  return `<g transform="translate(100 176) scale(.95) translate(-100 -146)">${o.svg}</g>`;
+}
+function wearParts(wear, her) {
+  const w = wear || {}, get = (sl, def) => HW[w[sl]] || HW[def];
+  const dress = her ? (w.dress === '' ? null : HW[w.dress] || (w.top || w.bottom ? null : HW.jeandress)) : null;
+  const top = get('top', 'tw'), bot = get('bottom', 'jean'), shoes = get('shoes', 'whites');
+  return { dress, top, bot, shoes, acc: ['head', 'eyes', 'neck'].map((sl) => (w[sl] ? accSVG(w[sl], sl) : '')).join('') };
+}
 function eyes(lashes) {
   const eye = (x0, x1, flip) => {
     const m = (x0 + x1) / 2;
@@ -33,7 +102,7 @@ const ear = (x, flip, skin) => `<ellipse cx="${x}" cy="104" rx="13" ry="18" fill
   <path d="M${x + (flip ? 3 : -3)} 96 q${flip ? -7 : 7} -2 ${flip ? -6 : 6} 6 q-1 5 ${flip ? 4 : -4} 8" fill="none" ${S(3)}/>`;
 const headShape = (skin) => `<path d="M40 74 Q40 30 100 30 Q160 30 160 74 L158 118 Q156 162 100 164 Q44 162 42 118 Z" fill="${skin}" ${S()}/>`;
 
-function body({ skin, top, topD, longDress, bracelet }) {
+function body({ skin, top, topD, longDress, bracelet, pants = JEAN, pantsD = JEAN_D, shoes = WHITE, pat = '' }) {
   const arms = `
     <path d="M52 190 Q40 214 42 236" fill="none" stroke="${INK}" stroke-width="19" stroke-linecap="round"/>
     <path d="M52 190 Q40 214 42 236" fill="none" stroke="${skin}" stroke-width="11" stroke-linecap="round"/>
@@ -45,26 +114,29 @@ function body({ skin, top, topD, longDress, bracelet }) {
   const neck = `<rect x="88" y="156" width="24" height="22" fill="${skin}" ${S()}/><path d="M90 166 h20" stroke="#0003" stroke-width="6"/>`;
   if (longDress) {
     return `${arms}
-      <ellipse cx="80" cy="290" rx="17" ry="8" fill="${WHITE}" ${S(4)}/><ellipse cx="120" cy="290" rx="17" ry="8" fill="${WHITE}" ${S(4)}/>
+      <ellipse cx="80" cy="290" rx="17" ry="8" fill="${shoes}" ${S(4)}/><ellipse cx="120" cy="290" rx="17" ry="8" fill="${shoes}" ${S(4)}/>
       <path d="M64 174 Q100 166 136 174 L154 284 Q100 294 46 284 Z" fill="${top}" ${S()}/>
       <path d="M118 172 L136 174 L154 284 Q140 287 128 288 Z" fill="${topD}"/>
       <path d="M72 230 L64 282 M100 232 V288 M128 230 L136 282" fill="none" stroke="${topD}" stroke-width="3" stroke-linecap="round"/>
+      ${pat ? `<g clip-path="url(#dressclip)">${pat}</g><clipPath id="dressclip"><path d="M64 174 Q100 166 136 174 L154 284 Q100 294 46 284 Z"/></clipPath>` : ''}
       ${sleeves}${neck}<path d="M88 176 Q100 186 112 176" fill="none" ${S(4)}/>`;
   }
   return `${arms}
-    <rect x="70" y="236" width="28" height="46" rx="6" fill="${JEAN}" ${S()}/>
-    <rect x="102" y="236" width="28" height="46" rx="6" fill="${JEAN}" ${S()}/>
-    <rect x="116" y="240" width="11" height="38" fill="${JEAN_D}"/>
-    <path d="M52 294 Q52 272 78 272 Q100 272 100 294 Z" fill="${WHITE}" ${S()}/>
-    <path d="M100 294 Q100 272 122 272 Q148 272 148 294 Z" fill="${WHITE}" ${S()}/>
+    <rect x="70" y="236" width="28" height="46" rx="6" fill="${pants}" ${S()}/>
+    <rect x="102" y="236" width="28" height="46" rx="6" fill="${pants}" ${S()}/>
+    <rect x="116" y="240" width="11" height="38" fill="${pantsD}"/>
+    <path d="M52 294 Q52 272 78 272 Q100 272 100 294 Z" fill="${shoes}" ${S()}/>
+    <path d="M100 294 Q100 272 122 272 Q148 272 148 294 Z" fill="${shoes}" ${S()}/>
     <path d="M56 288 H97 M103 288 H144 M72 278 l8 0 M120 278 l8 0" fill="none" ${S(3)}/>
     <path d="M62 174 Q100 164 138 174 L142 246 Q100 254 58 246 Z" fill="${top}" ${S()}/>
     <path d="M120 170 L138 174 L142 246 Q132 248 124 249 Z" fill="${topD}"/>
+    ${pat ? `<g clip-path="url(#topclip)">${pat}</g><clipPath id="topclip"><path d="M62 174 Q100 164 138 174 L142 246 Q100 254 58 246 Z"/></clipPath>` : ''}
     ${sleeves}${neck}<path d="M88 176 Q100 186 112 176" fill="none" ${S(4)}/>`;
 }
 
 // Lui : peau foncée, mini afro court sans dégradé, t-shirt blanc, jean bleu, baskets blanches, bracelet rouge.
-export function himSVG({ mood } = {}) {
+export function himSVG({ mood, wear } = {}) {
+  const W = wearParts(wear, false), patOf = (x) => (x?.pat ? PAT[x.pat[0]](x.pat[1]) : '');
   const skin = '#57331f';
   const curls = [];
   for (let i = 0; i < 26; i++) {
@@ -75,15 +147,15 @@ export function himSVG({ mood } = {}) {
     .map(([x, y]) => `<path d="M${x - 3} ${y} q3 -3 6 0" fill="none" stroke="#3b2a24" stroke-width="1.8" stroke-linecap="round"/>`).join('');
   return `<svg viewBox="0 0 200 310">
     <ellipse cx="100" cy="298" rx="62" ry="7" fill="#0002"/>
-    ${body({ skin, top: WHITE, topD: WHITE_D, bracelet: 'left' })}
+    ${body({ skin, top: W.top.c, topD: W.top.d, bracelet: 'left', pants: W.bot.c, pantsD: W.bot.d, shoes: W.shoes.c, pat: patOf(W.top) })}
     ${ear(36, false, skin)}${ear(164, true, skin)}
     ${headShape(skin)}
     <g fill="#140d0b" ${S(4)}>${curls.join('')}</g>
     <path d="M44 74 Q42 32 100 30 Q158 32 156 74 Q150 56 100 55 Q50 56 44 74 Z" fill="#140d0b"/>
     <path d="M44 74 Q50 56 100 55 Q150 56 156 74" fill="none" ${S(4)}/>
     ${tex}
-    ${brows(false, mood === 4)}${eyes(false)}${mouth(mood ?? 2)}
-  </svg>`;
+    ${brows(false, mood === 4)}${eyes(false)}${mouth(mood ?? 2)}${W.acc}
+  </svg>`.replaceAll('topclip', 'tc' + ++CID).replaceAll('dressclip', 'dc' + CID);
 }
 
 // Elle : peau foncée un peu plus claire, locks au niveau des épaules, robe longue bleu jean,
@@ -139,17 +211,20 @@ function herHair(style, hair, hairL) {
       + hl('M44 120 Q38 150 42 178', hairL) + hl('M158 116 Q162 150 158 176', hairL),
   };
 }
-export function herSVG({ mood, piercings = false, hairStyle = HAIR } = {}) {
+let CID = 0;
+export function herSVG({ mood, piercings = false, hairStyle = HAIR, wear } = {}) {
+  const W = wearParts(wear, true), patOf = (x) => (x?.pat ? PAT[x.pat[0]](x.pat[1]) : '');
+  const outfit = W.dress ? { top: W.dress.c, topD: W.dress.d, longDress: true, pat: patOf(W.dress), shoes: W.shoes.c } : { top: W.top.c, topD: W.top.d, longDress: false, pat: patOf(W.top), pants: W.bot.c, pantsD: W.bot.d, shoes: W.shoes.c };
   if (hairStyle) {
     const skin = '#77472d', hair = '#1f130e', hairL = '#5a3d2e', h = herHair(hairStyle, hair, hairL);
     return `<svg viewBox="0 0 200 310">
     <ellipse cx="100" cy="298" rx="62" ry="7" fill="#0002"/>
     ${h.back}
-    ${body({ skin, top: JEAN, topD: JEAN_D, longDress: true, bracelet: 'right' })}
+    ${body({ skin, bracelet: 'right', ...outfit })}
     ${headShape(skin)}
     ${h.top}${h.front}
-    ${brows(true, mood === 4)}${eyes(true)}${mouth(mood ?? 2)}
-  </svg>`;
+    ${brows(true, mood === 4)}${eyes(true)}${mouth(mood ?? 2)}${W.acc}
+  </svg>`.replaceAll('topclip', 'tc' + ++CID).replaceAll('dressclip', 'dc' + CID);
   }
   const skin = '#77472d', hair = '#1f130e', hairL = '#4a3125';
   // Locks dessinées comme une chevelure lisse jusqu'aux épaules, avec quelques mèches suggérées.

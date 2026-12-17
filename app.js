@@ -1,6 +1,6 @@
 import * as store from './store.js';
 import { petSVG, eggSVG, WARDROBE, SLOTS, itemSVG, normWear } from './pet.js';
-import { himSVG, herSVG } from './characters.js';
+import { himSVG, herSVG, HWEAR, HSLOTS } from './characters.js';
 import { GAMES } from './games/index.js';
 import { setWordsContext } from './games/words.js';
 import { ACTIVITIES } from './games/activities.js';
@@ -11,6 +11,7 @@ import { svgImage, tagImage, stage, loop, onDrag, roundRect, startRecording, sto
 import { morpionWinner, morpionLine, morpionBot, MP_EMPTY, MP_N } from './games/turns.js';
 import { LIVE_GAMES, GARDEN, gardenNow } from './coop/games.js';
 import * as push from './host/push.js';
+import * as rooms from './rooms.js';
 // Prévenir l'autre par une vraie notification (version installée seulement)
 const myName = () => couple?.members?.[me.role]?.name || 'Ton amour';
 const pushOther = (title, body, tag) => { if (me && couple) push.pushTo(me.code, other(me.role), title, body, tag); };
@@ -32,7 +33,7 @@ const other = (r) => (r === 'a' ? 'b' : 'a');
 const today = (d = new Date()) => d.toLocaleDateString('sv-SE'); // AAAA-MM-JJ local
 
 // ---------------- Animal : calcul de l'état ----------------
-const RATES = { food: 4, joy: 3, clean: 2 }; // points perdus par heure
+const RATES = { food: 4, joy: 3, clean: 2, energy: 7 }; // points perdus par heure
 // Orange grandit avec son âge, en vrais jours (min = âge en jours pour atteindre l'étape)
 const STAGES = [
   { name: 'Bébé chaton', min: 0 }, { name: 'Petit chat', min: 14 },
@@ -52,8 +53,32 @@ function petNow(p) {
   let i = 0; STAGES.forEach((st, j) => { if (age >= st.min) i = j; });
   const next = STAGES[i + 1];
   s.stageIndex = i; s.stage = STAGES[i].name; s.age = age;
+  s.asleep = (p.sleepUntil || 0) > Date.now();
+  if (s.asleep) s.energy = Math.max(s.energy, 60);
   s.xpPct = next ? ((age - STAGES[i].min) / (next.min - STAGES[i].min)) * 100 : 100;
   return s;
+}
+const yesterdayStr = () => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toLocaleDateString('sv-SE'); };
+// Orange tombe malade de temps en temps (environ 1 jour sur 4, plus souvent s'il est sale ou mal nourri), à partir de 11 h
+let photoAskSeen = 0;
+function photoAskPopup() {
+  const q = couple.photo3?.[today()]; const o = other(me.role), f = favOfDay();
+  if (!q || q.ask !== o || q.ok || q.no || !(f === me.role || f === 'both') || photoAskSeen === q.at || document.querySelector('.modal.p3') || (openId === 'room-album' && !$('#game').classList.contains('hidden'))) return;
+  photoAskSeen = q.at;
+  const m = document.createElement('div'); m.className = 'modal p3';
+  m.innerHTML = `<div class="card center"><h3>📸 Photo à 3 ?</h3><p>${esc(nameOf(o))} voudrait faire une photo avec toi et ${esc(petName())}. Comme tu es son parent préféré aujourd’hui, c’est toi qui décides !</p><button class="big" data-y>Oui 💞</button><button class="secondary" data-n>Pas aujourd’hui</button></div>`;
+  document.body.append(m);
+  m.querySelector('[data-y]').onclick = () => { store.updateCouple(me.code, { photo3: { [today()]: { ok: true } } }); pushOther('📸 C’est oui !', `Tu peux faire la photo à 3 avec ${petName()} 💞`, 'photo3'); m.remove(); };
+  m.querySelector('[data-n]').onclick = () => { store.updateCouple(me.code, { photo3: { [today()]: { no: true } } }); m.remove(); };
+}
+function maybeSick() {
+  const p = couple?.pet; if (!p?.bornAt || p.sick || p.sickDay === today() || couple.test) return;
+  if (new Date().getHours() < 11 || Date.now() - p.bornAt < 2 * 864e5) return;
+  let h = 7; for (const ch of me.code + today()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const s = petNow(p), chance = 0.22 + (s.clean < 30 ? 0.15 : 0) + (s.food < 25 ? 0.1 : 0);
+  const k = (h % 1000) / 1000 < chance ? ['fever', 'thorn', 'sneeze'][h % 3] : null;
+  store.updateCouple(me.code, { pet: { sickDay: today(), ...(k ? { sick: { k, at: Date.now() } } : {}) } });
+  if (k) pushOther(`${petName()} est malade 🤒`, 'Il faut l’emmener chez le véto !', 'sick');
 }
 function petMood(s) {
   const avg = (s.food + s.joy + s.clean) / 3;
@@ -95,13 +120,21 @@ function petLook(p, s = petNow(p)) {
   const grow = Math.min(1, (s.stageIndex + s.xpPct / 100) / 3.5);
   const dirt = Math.max(0, Math.min(1, (70 - s.clean) / 55));
   const hungry = s.food < 35;
+  const asleep = !!s.asleep, floor = !asleep && s.energy <= 3, tired = !asleep && !floor && s.energy < 30;
+  const sick = p.sick?.k || (p.band === today() ? 'band' : '');
   let say = parentsTalk(day);
-  if (say) {} else if (hungry) say = "J'ai faim ! Mon ventre gargouille…";
+  if (asleep) say = 'Zzz… 😴';
+  else if (floor) say = "Je me suis endormi par terre… couchez-moi dans mon lit 🥱";
+  else if (p.sick?.k) say = { fever: "J'ai chaud… je crois que j'ai de la fièvre 🤒 Emmenez-moi chez le véto !", thorn: "Aïe, ma patte ! J'ai une épine 🌵 Vite, chez le véto !", sneeze: 'Atchoum ! 🤧 Je suis enrhumé… on va chez le véto ?' }[p.sick.k];
+  else if (tired) say = 'Je suis fatigué… 🥱 On va faire dodo ?';
+  else if (p.dream === yesterdayStr() && new Date().getHours() < 12) say = "J'ai fait un beau rêve avec vous deux cette nuit 💕";
+  if (asleep || floor || tired || p.sick?.k) {} else if (say) {} else if (hungry) say = "J'ai faim ! Mon ventre gargouille…";
   else if (dirt > 0.45) say = 'Je sens pas très bon… un bain ?';
   else if (parentsSad) say = ms.length === 2 && ms.every((m) => m >= 3) ? 'Vous êtes tristes tous les deux… moi aussi 🥺' : "L'un de vous ne va pas bien… je suis tout triste";
   else if (parentsHappy) say = 'Vous êtes de bonne humeur, moi aussi !';
   else say = { happy: 'Je suis trop content de vous avoir', ok: 'Ça va… mais un petit câlin ?', sad: 'Je me sens tout seul…' }[mood];
-  return { stage: s.stageIndex, mood, outfit: p.outfit, scale: 0.55 + 0.45 * grow, dirt, hungry, hearts: parentsHappy && !hungry && dirt < 0.45, say };
+  if (p.sick?.k && mood === 'happy') mood = 'ok';
+  return { stage: s.stageIndex, mood, outfit: p.outfit, scale: 0.55 + 0.45 * grow, dirt, hungry, hearts: parentsHappy && !hungry && dirt < 0.45 && !asleep && !p.sick?.k, say, asleep: asleep || floor, tired, sick, awake: !(asleep || floor) };
 }
 
 
@@ -233,7 +266,7 @@ function render() {
   $$('.born-only').forEach((e) => e.classList.toggle('hidden', !born));
   $('#egg-box').classList.toggle('hidden', born);
   if (!born) { renderEgg(p, myName, theirName); renderLog(); return renderMoods(myName, theirName); }
-  maybeShowBirth();
+  maybeShowBirth(); maybeSick(); photoAskPopup();
   const s = petNow(p), look = petLook(p, s);
   const svg = petSVG(look);
   for (const el of [$('#pet-mini'), $('#pet-big')]) if (el.dataset.svg !== svg) { el.dataset.svg = svg; el.innerHTML = svg; } // sans tout redessiner (un tour en cours continue)
@@ -251,7 +284,7 @@ function render() {
   renderLove();
   if (bathOpen) bathRedraw?.();
   renderPantry();
-  $('#bar-food').value = s.food; $('#bar-joy').value = s.joy; $('#bar-clean').value = s.clean; $('#bar-xp').value = s.xpPct;
+  $('#bar-food').value = s.food; $('#bar-joy').value = s.joy; $('#bar-clean').value = s.clean; if ($('#bar-energy')) $('#bar-energy').value = s.energy; $('#bar-xp').value = s.xpPct;
   $('#outfit-preview').innerHTML = Object.values(normWear(p.outfit)).map((id) => `<i>${itemSVG(id)}</i>`).join('') || '<span class="muted small">Rien pour l\'instant</span>';
 
   // Scores
@@ -361,9 +394,11 @@ function toast(t) {
 
 // Humeur du jour d'une personne (sinon neutre) : change la bouche de son perso
 const moodOf = (r) => couple?.moods?.[today()]?.[r]?.m;
+// Un parent dessiné avec la tenue que l'AUTRE lui a choisie
+const personSVG = (m, mood) => (!m ? '' : m.look === 'him' ? himSVG({ mood, wear: m.wear }) : herSVG({ mood, wear: m.wear }));
 function avatar(sel, m, r) {
-  const mood = moodOf(r);
-  $(sel).innerHTML = !m ? '<div class="waiting">?</div>' : m.look === 'him' ? himSVG({ mood }) : herSVG({ mood });
+  const mood = moodOf(r), svg = !m ? '<div class="waiting">?</div>' : personSVG(m, mood);
+  if ($(sel).dataset.svg !== svg) { $(sel).dataset.svg = svg; $(sel).innerHTML = svg; }
 }
 let lastTheirMoodAt = null;
 function notifyMood() {
@@ -399,6 +434,8 @@ function setupPet() {
   };
   $('#btn-wardrobe').onclick = openWardrobe;
   $('#btn-bath').onclick = openBath;
+  $$('[data-room]').forEach((b) => (b.onclick = () => openRoom(b.dataset.room)));
+  $$('[data-room] i').forEach((i) => (i.innerHTML = rooms.ROOM_ICONS[i.parentElement.dataset.room] || ''));
   $('#btn-warm').onclick = () => {
     store.updateCouple(me.code, { pet: { warm: { [me.role]: true } } });
     addLog("a réchauffé l'œuf 🔥");
@@ -406,27 +443,70 @@ function setupPet() {
 }
 
 // ---------------- Garde-robe : on habille Orange ensemble ----------------
-let wardOpen = false, wardSlot = 'head', wardTimer = null;
+let wardOpen = false, wardSlot = 'head', wardTimer = null, wardWho = 'pet', hSlot = 'top';
 function openWardrobe() {
   const root = showGame({ emoji: '', name: 'Garde-robe' }); wardOpen = true; openId = 'ward';
-  root.innerHTML = `<div class="ward"><div class="ward-top"><div id="ward-pet"></div><p id="ward-who" class="muted small"></p></div>
-    <div class="ward-tabs">${SLOTS.map((sl) => `<button data-sl="${sl.id}">${sl.label}</button>`).join('')}</div>
+  const o = other(me.role);
+  root.innerHTML = `<div class="ward"><div class="ward-who">${[['pet', petName()], ['them', `Habiller ${nameOf(o)}`], ['me', 'Mes habits']].map(([k, n]) => `<button data-who="${k}">${esc(n)}</button>`).join('')}</div>
+    <div class="ward-top"><div id="ward-pet"></div><p id="ward-who" class="muted small"></p></div>
+    <div class="ward-tabs" id="ward-tabs"></div>
     <div id="ward-grid" class="ward-grid"></div></div>`;
-  root.querySelectorAll('[data-sl]').forEach((b) => (b.onclick = () => { wardSlot = b.dataset.sl; renderWardrobe(); }));
+  root.querySelectorAll('[data-who]').forEach((b) => (b.onclick = () => { wardWho = b.dataset.who; renderWardrobe(); }));
   const here = () => store.liveSet(me.code, `ward/${me.role}`, Date.now());
   here(); wardTimer = setInterval(() => { here(); renderWardrobe(); }, 2500);
   renderWardrobe();
 }
+function renderParentWardrobe() {
+  const o = other(me.role), who = wardWho === 'them' ? o : me.role, m = couple.members[who] || {}, w = m.wear || {}, her = m.look !== 'him';
+  const s = petNow(couple.pet), slots = HSLOTS.filter((sl) => her || sl.id !== 'dress');
+  if (!slots.find((x) => x.id === hSlot)) hSlot = 'top';
+  $('#ward-pet').innerHTML = `<div class="ward-duo">${personSVG(m, moodOf(who))}${petSVG({ ...petLook(couple.pet, s), dirt: 0, hungry: false, scale: 0.8, awake: true })}</div>`;
+  const mc = matchCount(who);
+  $('#ward-who').innerHTML = (wardWho === 'them' ? `C'est toi qui choisis les habits de ${esc(nameOf(o))} 😏` : `Tes habits, c'est ${esc(nameOf(o))} qui les choisit 😉`) + (mc ? ` · <b>Assortis avec ${esc(petName())} : ${mc} ✨</b>` : '') + `<br><span class="muted">La garde-robe se remplit quand ${esc(petName())} grandit.</span>`;
+  const key = wardWho + hSlot + (her ? 'h' : 'm');
+  if ($('#ward-tabs').dataset.h !== key) {
+    $('#ward-tabs').dataset.h = key;
+    $('#ward-tabs').innerHTML = wardWho === 'them' ? slots.map((sl) => `<button data-hs="${sl.id}" class="${sl.id === hSlot ? 'active' : ''}">${sl.label}</button>`).join('') : '';
+    $$('#ward-tabs [data-hs]').forEach((b) => (b.onclick = () => { hSlot = b.dataset.hs; renderWardrobe(); }));
+  }
+  if (wardWho === 'me') { $('#ward-grid').innerHTML = ''; return; }
+  const cur = hSlot === 'dress' ? (w.dress === '' ? '' : w.dress || (w.top || w.bottom ? '' : 'jeandress')) : w[hSlot] || '';
+  const items = HWEAR.filter((x) => x.slot === hSlot && (her || !x.her));
+  const prev = (x) => { const tw = { ...w, [x.slot]: x.id }; if (x.slot === 'dress') { tw.top = null; tw.bottom = null; } if (x.slot === 'top' || x.slot === 'bottom') tw.dress = ''; return personSVG({ ...m, wear: tw }, 1); };
+  const canNone = ['head', 'eyes', 'neck'].includes(hSlot) || (hSlot === 'dress' && her);
+  const html = (canNone ? `<button class="witem ${!cur ? 'selected' : ''}" data-hw=""><i class="wnone">Rien</i><span>Enlever</span></button>` : '') +
+    items.map((x) => { const locked = s.stageIndex < x.stage, mt = x.match && Object.values(normWear(couple.pet.outfit)).includes(x.match);
+      return `<button class="witem ${cur === x.id ? 'selected' : ''} ${locked ? 'locked' : ''}" data-hw="${x.id}" ${locked ? 'disabled' : ''}><i class="wperson">${prev(x)}</i><span>${locked ? 'Quand il sera ' + STAGES[x.stage].name : esc(x.label)}${mt ? ' ✨' : ''}</span></button>`; }).join('');
+  if ($('#ward-grid').dataset.h !== html) {
+    $('#ward-grid').dataset.h = html; $('#ward-grid').innerHTML = html;
+    $$('#ward-grid [data-hw]').forEach((b) => (b.onclick = () => {
+      const id = b.dataset.hw, patch = { [hSlot]: id || (hSlot === 'dress' ? '' : null) };
+      if (hSlot === 'dress' && id) { patch.top = null; patch.bottom = null; }
+      if (hSlot === 'top' || hSlot === 'bottom') patch.dress = '';
+      store.updateCouple(me.code, { members: { [o]: { wear: patch } } });
+      const it = HWEAR.find((x) => x.id === id);
+      if (it) { addLog(`a habillé ${nameOf(o)} : « ${it.label} » 👗`); pushOther('👗 Nouvelle tenue', `${myName()} t’a choisi « ${it.label} »`, 'wear'); if (it.match && Object.values(normWear(couple.pet.outfit)).includes(it.match)) toast(`Assorti avec ${petName()} ! ✨`); }
+    }));
+  }
+}
 function closeWardrobe() {
   clearInterval(wardTimer); wardOpen = false; store.liveSet(me.code, `ward/${me.role}`, 0); closeGame();
 }
+// combien d'habits assortis entre un parent et Orange
+function matchCount(r) {
+  const w = couple.members[r]?.wear || {}, ow = normWear(couple.pet.outfit), ids = new Set(Object.values(ow).filter(Boolean));
+  return Object.values(w).filter((id) => id && HWEAR.find((x) => x.id === id && x.match && ids.has(x.match))).length;
+}
 function renderWardrobe() {
   if (!wardOpen || !$('#ward-grid')) return;
+  $$('.ward-who button').forEach((b) => b.classList.toggle('active', b.dataset.who === wardWho));
+  if (wardWho !== 'pet') return renderParentWardrobe();
+  const tabs = SLOTS.map((sl) => `<button data-sl="${sl.id}" class="${sl.id === wardSlot ? 'active' : ''}">${sl.label}</button>`).join('');
+  if ($('#ward-tabs').dataset.h !== 'pet' + wardSlot) { $('#ward-tabs').dataset.h = 'pet' + wardSlot; $('#ward-tabs').innerHTML = tabs; $$('#ward-tabs [data-sl]').forEach((b) => (b.onclick = () => { wardSlot = b.dataset.sl; renderWardrobe(); })); }
   const p = couple.pet, s = petNow(p), wear = normWear(p.outfit), o = other(me.role);
   $('#ward-pet').innerHTML = petSVG({ ...petLook(p, s), dirt: 0, hungry: false, scale: 1, awake: true });
   const together = couple.test || fresh('ward' + o, liveState.ward?.[o], 6000);
   $('#ward-who').textContent = together ? `${nameOf(o)} regarde la garde-robe avec toi 👀` : `Ce que tu choisis, ${nameOf(o)} le voit tout de suite.`;
-  $$('.ward-tabs button').forEach((b) => b.classList.toggle('active', b.dataset.sl === wardSlot));
   const items = WARDROBE.filter((w) => w.slot === wardSlot);
   $('#ward-grid').innerHTML = `<button class="witem ${!wear[wardSlot] ? 'selected' : ''}" data-w=""><i class="wnone">Rien</i><span>Enlever</span></button>` +
     items.map((w) => { const locked = s.stageIndex < w.stage;
@@ -459,6 +539,7 @@ function closeBath() {
   store.liveSet(me.code, `bath/here/${me.role}`, 0); closeGame();
 }
 function openBath() {
+  if (petNow(couple.pet).asleep) return toast(`Chut ! ${petName()} dort 😴`);
   const root = showGame({ emoji: '', name: 'Salle de bain' }); bathOpen = true; openId = 'bath';
   const o = other(me.role), B = () => liveState.bath || {};
   const present = (r) => fresh('bath' + r, B().here?.[r], 6000);
@@ -845,7 +926,27 @@ function takeWish(id) {
   return true;
 }
 const petName = () => couple?.pet?.name || 'Orange';
+// ---------------- Les pièces d'Orange (rooms.js) ----------------
+let roomClose = null;
+const ROOM_NAMES = { bed: '🌙 La chambre', vet: '🩺 Chez le véto', kitchen: '🍲 La cuisine d’Orange', play: '🧸 La salle de jeux', park: '🌳 Le parc', album: '📸 L’album photo' };
+function roomX() {
+  return {
+    get me() { return me; }, get couple() { return couple; }, get live() { return liveState; }, store, fresh, petSVG, petLook, petNow, petSet, addLog, giveLove, toast, nameOf, other, petName, coins: coinsOf, ask, svgImage, markCare, pushOther, faceOf, personSVG, favOfDay,
+    close: () => closeRoom(),
+  };
+}
+function openRoom(id) {
+  const fn = { bed: rooms.openBedroom, vet: rooms.openVet, kitchen: rooms.openKitchen, play: rooms.openPlayroom, park: rooms.openPark, album: rooms.openAlbum }[id];
+  if (!fn) return;
+  store.setLiveFast(true);
+  const [emoji, ...rest] = ROOM_NAMES[id].split(' ');
+  const root = showGame({ id: 'room-' + id, emoji, name: rest.join(' ') });
+  const h = fn(roomX(), root);
+  roomClose = () => { try { h?.close?.(); } catch (e) { console.warn(e); } };
+}
+function closeRoom() { const f = roomClose; roomClose = null; f?.(); closeGame(); }
 function openActivities() {
+  if (petNow(couple.pet).asleep) return toast(`Chut ! ${petName()} dort 😴`);
   const w = wishOfDay(), done = couple.wish?.[today()]?.[me.role];
   const m = document.createElement('div'); m.className = 'modal acts';
   m.innerHTML = `<div class="card"><h3>Jouer avec ${esc(petName())}</h3>
@@ -908,7 +1009,7 @@ function setupGames() {
     else openCoop(gm, true);
     toast(`Invitation envoyée à ${nameOf(other(me.role))} 💌`);
   };
-  $('#game-close').onclick = () => (coopOpen ? closeCoop() : liveDuel ? closeLiveDuel() : bathOpen ? closeBath() : wardOpen ? closeWardrobe() : closeGame());
+  $('#game-close').onclick = () => (roomClose ? closeRoom() : coopOpen ? closeCoop() : liveDuel ? closeLiveDuel() : bathOpen ? closeBath() : wardOpen ? closeWardrobe() : closeGame());
 }
 function duel(id) { return couple.duels?.[id] || {}; }
 const lvOf = (id) => Math.min(10, couple.levels?.[id] || 1); // niveau du duel : monte après chaque partie terminée
@@ -934,7 +1035,7 @@ const imgCache = {};
 function imagesOf(r) {
   const look = couple.members[r]?.look;
   const s = petNow(couple.pet);
-  const meSvg = look === 'him' ? himSVG({ mood: moodOf(r) }) : herSVG({ mood: moodOf(r) });
+  const meSvg = personSVG(couple.members[r], moodOf(r));
   const petSvg = petSVG({ stage: Math.max(1, s.stageIndex), mood: 'happy', outfit: couple.pet.outfit });
   const get = (k, svg) => (imgCache[r + k]?.svg === svg ? imgCache[r + k].img : (imgCache[r + k] = { svg, img: tagImage(svgImage(svg), k) }).img);
   return { me: get('me', meSvg), pet: get('pet', petSvg) };
@@ -956,6 +1057,8 @@ const RULES = {
   foot: ['Chacun son tour, en direct : vous voyez tous les deux exactement le même terrain.', 'Pose le doigt sur un de tes 3 pions roses, tire en arrière (comme un lance-pierre) et lâche. Plus tu tires loin, plus ça part fort.', 'Tape le ballon dans le but de l’autre, en haut. Les pions rebondissent sur les bords et entre eux : sers-toi des rebonds !', 'Après un but, celui qui l’a encaissé engage. Premier à 3 buts !'],
   archery: ['Chacun son tour, en direct : tu vois l’autre viser et sa flèche arriver.', 'Pose ton doigt et glisse pour placer le viseur, puis relâche pour tirer.', 'Regarde le drapeau : le vent pousse la flèche, vise un peu à côté pour compenser ! Et ne garde pas le doigt trop longtemps : le souffle baisse et le viseur tremble.', '3 volées de 3 flèches, la cible s’éloigne à chaque volée (30, 50 puis 70 m). En cas d’égalité, une flèche chacun : la plus proche du centre gagne.'],
   four: ['Chacun son tour, touche une colonne pour y faire tomber ton jeton rose.', 'Le premier qui aligne 4 jetons (en ligne, en colonne ou en diagonale) gagne.', 'Pense à bloquer l’autre quand il en a déjà 3 !'],
+  hide: ['Chacun son tour : l’un se cache, l’autre cherche. 3 manches chacun.', 'Pour te cacher : choisis une pièce en haut, touche une cachette (armoire, canapé, rideau…) puis « Je me cache ». Pendant ce temps l’autre ferme les yeux.', 'Pour chercher : change de pièce avec les boutons du haut et touche les meubles pour fouiller. Chaque geste prend un peu de temps ! Le 🐾 Flair d’Orange te dit si c’est tout près, à côté ou loin.', 'Celui qui est caché voit l’autre chercher en direct (👀) et peut changer de cachette UNE fois… mais ça fait du bruit !', 'Trouvé : le chercheur gagne 10 points + le temps qui reste. Pas trouvé : +25 pour celui qui est caché. À chaque manche la maison grandit !'],
+  golf: ['Chacun son tour sur le même parcours : ta balle est rose, celle de l’autre est bleue.', 'Pose ton doigt, tire-le en arrière comme un lance-pierre (plus tu tires, plus c’est fort) et lâche.', 'Attention aux moulins qui tournent, au sable qui freine et à la mare (+1 coup) ! Les champignons font rebondir.', '6 trous de plus en plus durs. Au bout de 8 coups la balle est ramassée. Celui qui a le MOINS de coups gagne.'],
   hockey: ['Un face à face EN DIRECT : chacun voit son but en bas de son écran et celui de l’autre en haut.', 'Glisse ton doigt pour bouger ton poussoir rose et renvoyer le palet vers le but de l’autre.', 'Des étoiles ⭐ apparaissent dans ta moitié : touche-les avec le palet pour avoir un poussoir géant, ou un palet doré qui fait compter ton prochain but double !', 'Le premier à 7 buts gagne. Celui qui encaisse un but fait l’engagement.'],
   treats: ['Chacun a SA grille de friandises et vous jouez EN MÊME TEMPS : pas d’attente, pas de décalage.', 'Fais glisser une friandise vers sa voisine pour en aligner 3 pareilles (ou plus).', '4 alignées = friandise rayée (vide une ligne), en L ou en T = emballée (explose autour), 5 = pelote arc-en-ciel (enlève toute une couleur). Deux spéciales échangées = croix géante !', 'La commande d’Orange en haut se remplit avec ce que vous récoltez TOUS LES DEUX. Cassez aussi la glace 🧊 sous les friandises.', 'Un gros combo envoie un cadeau 💝 sur la grille de l’autre. En bas, tu vois la grille de l’autre en petit. 110 secondes !'],
   pictolive: ['Un jeu EN DIRECT : entrez tous les deux, chacun voit qui dessine et qui devine en haut.', 'Celui qui dessine choisit un mot (facile ×1, moyen ×2, difficile ×3) et dessine en couleurs, sans écrire de lettres.', 'L’autre voit le dessin se faire en direct et tape ses idées : le dessinateur les voit arriver. Des lettres se dévoilent avec le temps.', 'Plus c’est trouvé vite, plus vous gagnez de points ENSEMBLE. 6 manches, chacun son tour. Trouvez au moins 3 mots pour gagner.'],
@@ -1034,7 +1137,7 @@ function chooseScoreMode(gm) {
 }
 function faceOf(r) {
   const m = couple.members[r];
-  return !m ? '' : m.look === 'him' ? himSVG({ mood: moodOf(r) }) : herSVG({ mood: moodOf(r) });
+  return personSVG(m, moodOf(r));
 }
 function closeLiveDuel() {
   if (!liveDuel) return closeGame();
@@ -1430,7 +1533,7 @@ function openCoop(gm, inv = false) {
     main.innerHTML = '';
     const mk = (root, role, themName) => {
     const api = {
-      root, role, host: role === 'a', them: themName,
+      root, role, host: role === 'a', them: themName, avatar: (r) => { try { return faceOf(r); } catch { return ''; } },
       get g() { return S().g || {}; },
       set: (patch) => store.liveUpdate(me.code, { coop: { [gm.id]: { g: patch } } }),
       setPath: (p, v) => store.liveSet(me.code, `${path}/g/${p}`, v),
@@ -1473,7 +1576,7 @@ function openCoop(gm, inv = false) {
     const merge = (t, x) => { for (const [k, v] of Object.entries(x)) { if (v == null) delete t[k]; else if (typeof v === 'object' && !Array.isArray(v)) { if (!t[k] || typeof t[k] !== 'object' || Array.isArray(t[k])) t[k] = {}; merge(t[k], v); } else t[k] = v; } return t; };
     const setAt = (p, v) => { const ks = String(p).split('/'); let n = G; for (const k of ks.slice(0, -1)) { if (!n[k] || typeof n[k] !== 'object') n[k] = {}; n = n[k]; } const last = ks[ks.length - 1]; if (v == null) delete n[last]; else n[last] = v && typeof v === 'object' ? JSON.parse(JSON.stringify(v)) : v; };
     const mk = (r, role, themName, host) => ({
-      root: r, role, host, solo: true, them: themName,
+      root: r, role, host, solo: true, them: themName, avatar: (rr) => { try { return rr === me.role ? faceOf(rr) : petSVG({ ...petLook(couple.pet), mood: 'happy', awake: true, dirt: 0, hungry: false, scale: 1 }); } catch { return ''; } },
       get g() { return G; },
       set: (patch) => { merge(G, JSON.parse(JSON.stringify(patch))); notify(); },
       setPath: (p, v) => { setAt(p, v); notify(); },
@@ -1712,6 +1815,7 @@ const TRAPS = [
 function feed(f) {
   const p = couple.pet, s = petNow(p), n = (couple.pantry?.[f.id] || 0);
   if (n <= 0) return;
+  if (s.asleep) return toast(`Chut ! ${petName()} dort 😴 Il mangera à son réveil.`);
   store.updateCouple(me.code, { pantry: { [f.id]: n - 1 } });
   // Parfois, un piège : le parent donne sans le savoir quelque chose de mauvais
   // Les pièges tombent aussi souvent pour les deux parents : au hasard (15 %), et au plus tard au 6e repas sans piège
