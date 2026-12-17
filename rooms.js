@@ -403,7 +403,7 @@ export function openPark(X, root) {
   if (s0.energy < 15) { root.innerHTML = `<div class="rm"><p class="center">🥱 ${esc(pn)} est trop fatigué pour marcher. Couche-le d’abord dans sa chambre !</p></div>`; return { close() {} }; }
   const W = 360, H = 260, GY = 214, T = 45;
   root.innerHTML = `<div class="rm"><p class="rm-step" id="pk-msg">Touche l’écran pour sauter les flaques et les branches. Touche les papillons 🦋 pour qu’il les chasse !</p>
-    <div class="pk-wrap"><canvas id="pk" width="${W * 2}" height="${H * 2}"></canvas></div><p class="center" id="pk-score"></p><p class="muted small center" id="pk-who"></p></div>`;
+    <div class="pk-wrap"><canvas id="pk" width="${W * 2}" height="${H * 2}"></canvas></div><p class="center" id="pk-score"></p><div class="center"><button class="big hidden" id="pk-again">🌳 Encore une balade</button></div><p class="muted small center" id="pk-who"></p></div>`;
   const cv = root.querySelector('#pk'), c = cv.getContext('2d');
   const look = X.petLook(X.couple.pet), imgs = { walk: X.svgImage(X.petSVG({ ...look, scale: 1, awake: true, hungry: false, dirt: 0, mood: 'happy' })) };
   // même balade pour les deux si on part ensemble : la graine est partagée
@@ -411,7 +411,7 @@ export function openPark(X, root) {
   const seed = together0 && L.seed && Date.now() - (L.t0 || 0) < 60000 ? L.seed : Math.floor(Math.random() * 1e9);
   if (!together0 || !L.seed) X.store.liveSet(X.me.code, 'park/seed', seed), X.store.liveSet(X.me.code, 'park/t0', Date.now());
   let r = seed >>> 0 || 1; const rnd = () => ((r = (r * 1664525 + 1013904223) >>> 0) / 4294967296);
-  const items = []; for (let x = 420; x < 140 * T + 400; x += 70 + rnd() * 110) { const k = rnd(); items.push({ x, k: k < 0.28 ? 'puddle' : k < 0.45 ? 'branch' : k < 0.68 ? 'fly' : k < 0.86 ? 'flower' : 'coin', y: 0, got: false, ph: rnd() * 6 }); }
+  const items = []; for (let x = 420; x < 270 * T + 600; x += 70 + rnd() * 110) { const k = rnd(); items.push({ x, k: k < 0.28 ? 'puddle' : k < 0.45 ? 'branch' : k < 0.68 ? 'fly' : k < 0.86 ? 'flower' : 'coin', y: 0, got: false, ph: rnd() * 6 }); }
   const sc = { fly: 0, flower: 0, coin: 0, puddle: 0, branch: 0 };
   let wx = 0, vy = 0, py = 0, t = 0, over = false, pounce = 0, lastT = performance.now(), stumble = 0;
   const timers = [];
@@ -438,7 +438,7 @@ export function openPark(X, root) {
         if (it.k === 'flower') { it.got = true; sc.flower++; }
         if (it.k === 'coin' && py < -30) { it.got = true; sc.coin++; navigator.vibrate?.(8); }
       }
-      if (t >= T) { over = true; finish(); }
+      if (t >= T) { over = true; py = 0; vy = 0; try { finish(); } catch (e) { console.warn(e); } }
     }
     // dessin
     c.setTransform(2, 0, 0, 2, 0, 0);
@@ -459,12 +459,20 @@ export function openPark(X, root) {
     if (imgs.walk.complete) c.drawImage(imgs.walk, 40, GY - 82 + py - bob + ph, 84, 84);
     c.strokeStyle = '#ff6b9d'; c.lineWidth = 2.5; c.beginPath(); c.moveTo(90, GY - 40 + py); c.quadraticCurveTo(140, GY - 120, 150, 0); c.stroke();
     c.fillStyle = INK; c.font = '800 14px ui-rounded, system-ui'; c.textAlign = 'left'; c.fillText(`⏱ ${Math.max(0, Math.ceil(T - t))} s`, 8, 18);
-    root.querySelector('#pk-score').textContent = `🦋 ${sc.fly}   🌼 ${sc.flower}   🪙 ${sc.coin}   💦 ${sc.puddle}`;
+    if (over) { // écran de fin bien visible
+      c.fillStyle = 'rgba(255,255,255,.82)'; c.beginPath(); c.roundRect(W / 2 - 130, 40, 260, 92, 18); c.fill(); c.strokeStyle = INK; c.lineWidth = 3; c.stroke();
+      c.fillStyle = INK; c.textAlign = 'center'; c.font = '900 20px ui-rounded, system-ui'; c.fillText('Fin de la balade ! 🌳', W / 2, 74);
+      c.font = '800 15px ui-rounded, system-ui'; c.fillText(`🦋 ${sc.fly}   🌼 ${sc.flower}   🪙 ${sc.coin * 2}`, W / 2, 104);
+      const hb = (now / 400) % 3; c.fillStyle = '#ff6b9d'; c.font = '20px sans-serif'; c.fillText('💗', 82, GY - 92 - hb * 8);
+    }
+    root.querySelector('#pk-score').textContent = `🦋 ${sc.fly}   🌼 ${sc.flower}   🪙 ${sc.coin * 2}   💦 ${sc.puddle}`;
     const ps = X.live.park?.sc?.[o], tog = X.fresh('parkh' + o, X.live.park?.here?.[o], 6000);
     root.querySelector('#pk-who').textContent = tog ? `${X.nameOf(o)} se promène aussi en ce moment${ps ? ` : 🦋 ${ps.fly} 🌼 ${ps.flower} 🪙 ${ps.coin}` : ''} 💞` : `Promène-le en même temps que ${X.nameOf(o)} : balade en amoureux = bonus !`;
     requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
+  root.querySelector('#pk-again').onclick = () => { timers.forEach(clearInterval); X.store.liveSet(X.me.code, `park/here/${me}`, 0); root.innerHTML = ''; const h = openPark(X, root); closeInner = h.close; };
+  let closeInner = null;
   function finish() {
     const s = X.petNow(X.couple.pet), tog = X.fresh('parkh' + o, X.live.park?.here?.[o], 8000);
     const coins = sc.coin * 2;
@@ -472,9 +480,10 @@ export function openPark(X, root) {
     if (coins) X.store.updateCouple(X.me.code, { coins: { [me]: X.coins(me) + coins } });
     X.giveLove(me, tog ? 5 : 3);
     X.addLog(`a promené ${pn} au parc 🌳 (🦋 ${sc.fly}, 🌼 ${sc.flower})${tog ? ` en même temps que ${X.nameOf(o)} 💞` : ''}`);
+    root.querySelector('#pk-again')?.classList.remove('hidden');
     root.querySelector('#pk-msg').innerHTML = `<b>Fin de la balade !</b> ${pn} a chassé ${sc.fly} papillon${sc.fly > 1 ? 's' : ''}, ramassé ${sc.flower} fleur${sc.flower > 1 ? 's' : ''}${coins ? ` et trouvé ${coins} pièces` : ''}.${sc.puddle ? ` Il s’est un peu sali (${sc.puddle} flaque${sc.puddle > 1 ? 's' : ''}).` : ''}${tog ? ' Balade en amoureux : bonus de joie 💞' : ''}`;
   }
-  return { close: () => { timers.forEach(clearInterval); X.store.liveSet(X.me.code, `park/here/${me}`, 0); } };
+  return { close: () => { if (closeInner) return closeInner(); timers.forEach(clearInterval); X.store.liveSet(X.me.code, `park/here/${me}`, 0); } };
 }
 
 // ================= L'ALBUM PHOTO =================
