@@ -1,0 +1,97 @@
+<!DOCTYPE html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Copier le script</title>
+<style>body{font-family:-apple-system,sans-serif;background:#fff6f8;padding:20px;color:#333}button{display:block;width:100%;font-size:20px;padding:18px;margin:16px 0;border:0;border-radius:16px;background:#ff6f91;color:#fff}#ok{text-align:center;font-size:18px;color:#2a8a4a;min-height:24px}textarea{position:absolute;left:-9999px}</style></head><body>
+<h2>Script des notifs 💌</h2>
+<button onclick="cp('code','Code copié ✅')">1. Copier le code</button>
+<button onclick="cp('man','Réglage copié ✅')">2. Copier le réglage</button>
+<div id="ok"></div>
+<textarea id="code">// ====== Nous deux : envoi des notifications ======
+// 1) L&#x27;app appelle ce script (doPost) quand il faut prévenir l&#x27;autre (dessin, bisou, message, invitation…).
+// 2) Toutes les 15 minutes, il regarde si Orange a faim / est sale et rappelle l&#x27;humeur du soir.
+const PROJECT = &#x27;nous-deux-8f605&#x27;;
+const CODES = [&#x27;YELLOW&#x27;]; // les espaces à surveiller
+const TZ = &#x27;Europe/Paris&#x27;;
+
+function setup() { // à lancer UNE fois (bouton ▶ Exécuter) : crée le réveil toutes les 15 minutes
+  ScriptApp.getProjectTriggers().forEach((t) =&gt; ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger(&#x27;checkAll&#x27;).timeBased().everyMinutes(15).create();
+  Logger.log(&#x27;OK : réveil créé. Test de lecture : &#x27; + JSON.stringify(Object.keys(readDoc(&#x27;couples/&#x27; + CODES[0]) || {})));
+}
+
+function doPost(e) {
+  try {
+    const q = JSON.parse(e.postData.contents);
+    if (!q.code || !/^[ab]$/.test(q.to) || CODES.indexOf(q.code) &lt; 0) return out(&#x27;bad&#x27;);
+    sendTo(q.code, q.to, String(q.title || &#x27;Nous deux 💕&#x27;).slice(0, 80), String(q.body || &#x27;&#x27;).slice(0, 180), String(q.tag || &#x27;&#x27;));
+    return out(&#x27;ok&#x27;);
+  } catch (err) { return out(&#x27;err &#x27; + err); }
+}
+function doGet() { return out(&#x27;Nous deux : prêt&#x27;); }
+const out = (t) =&gt; ContentService.createTextOutput(t);
+
+// ---- lecture Firestore (format de l&#x27;app : objets = maps, valeurs = JSON) ----
+function api(url, method, payload, host) {
+  const r = UrlFetchApp.fetch(url, { method: method || &#x27;get&#x27;, contentType: &#x27;application/json&#x27;, payload: payload ? JSON.stringify(payload) : undefined, muteHttpExceptions: true,
+    headers: { Authorization: &#x27;Bearer &#x27; + ScriptApp.getOAuthToken(), &#x27;x-goog-user-project&#x27;: PROJECT } });
+  const code = r.getResponseCode(); if (code === 404) return null;
+  if (code &gt;= 300) throw new Error(code + &#x27; &#x27; + r.getContentText().slice(0, 300));
+  return JSON.parse(r.getContentText() || &#x27;{}&#x27;);
+}
+function val(v) {
+  if (!v) return null;
+  if (&#x27;mapValue&#x27; in v) { const o = {}; const f = v.mapValue.fields || {}; for (const k in f) o[k] = val(f[k]); return o; }
+  if (&#x27;stringValue&#x27; in v) { try { return JSON.parse(v.stringValue); } catch (e) { return v.stringValue; } }
+  if (&#x27;integerValue&#x27; in v) return Number(v.integerValue);
+  if (&#x27;doubleValue&#x27; in v) return v.doubleValue;
+  if (&#x27;booleanValue&#x27; in v) return v.booleanValue;
+  return null;
+}
+function readDoc(path) {
+  const d = api(&#x27;https://firestore.googleapis.com/v1/projects/&#x27; + PROJECT + &#x27;/databases/(default)/documents/&#x27; + path);
+  return d &amp;&amp; d.fields ? val({ mapValue: { fields: d.fields } }) : null;
+}
+
+// ---- envoi ----
+function sendTo(code, role, title, body, tag) {
+  const p = readDoc(&#x27;couples/&#x27; + code + &#x27;/push/&#x27; + role); if (!p || !p.token) return &#x27;pas de jeton&#x27;;
+  const msg = { message: { token: p.token, data: { title: title, body: body, tag: tag || &#x27;&#x27; }, webpush: { headers: { Urgency: &#x27;high&#x27;, TTL: &#x27;86400&#x27; } } } };
+  try { api(&#x27;https://fcm.googleapis.com/v1/projects/&#x27; + PROJECT + &#x27;/messages:send&#x27;, &#x27;post&#x27;, msg); return &#x27;envoyé&#x27;; }
+  catch (err) { Logger.log(&#x27;envoi impossible : &#x27; + err); return &#x27;erreur&#x27;; }
+}
+
+// ---- rappels automatiques ----
+function once(key, hours) {
+  const P = PropertiesService.getScriptProperties(), last = Number(P.getProperty(key) || 0);
+  if (Date.now() - last &lt; hours * 3600e3) return false; P.setProperty(key, String(Date.now())); return true;
+}
+function checkAll() { CODES.forEach((c) =&gt; { try { check(c); } catch (err) { Logger.log(c + &#x27; : &#x27; + err); } }); }
+function check(code) {
+  const c = readDoc(&#x27;couples/&#x27; + code); if (!c) return;
+  const now = new Date(), h = Number(Utilities.formatDate(now, TZ, &#x27;H&#x27;)), day = Utilities.formatDate(now, TZ, &#x27;yyyy-MM-dd&#x27;);
+  const yest = Utilities.formatDate(new Date(now.getTime() - 864e5), TZ, &#x27;yyyy-MM-dd&#x27;);
+  const pet = c.pet || {}, name = pet.name || &#x27;Orange&#x27;;
+  [&#x27;a&#x27;, &#x27;b&#x27;].forEach((r) =&gt; {
+    if (!c.members || !c.members[r]) return;
+    if (h &gt;= 8 &amp;&amp; h &lt; 23 &amp;&amp; pet.bornAt) {
+      const lvl = (k, rate) =&gt; Math.max(0, Math.min(100, (pet[k] == null ? 80 : pet[k]) - rate * (Date.now() - (pet[k + &#x27;At&#x27;] || pet.updatedAt || Date.now())) / 3600e3));
+      if (lvl(&#x27;food&#x27;, 4) &lt; 35 &amp;&amp; once(&#x27;hungry-&#x27; + code + r, 4)) sendTo(code, r, name + &#x27; a faim ! 🍖&#x27;, &#x27;Son ventre gargouille… viens lui donner à manger.&#x27;, &#x27;hungry&#x27;);
+      else if (lvl(&#x27;clean&#x27;, 2) &lt; 45 &amp;&amp; once(&#x27;dirty-&#x27; + code + r, 5)) sendTo(code, r, name + &#x27; est tout sale 🛁&#x27;, &#x27;Un petit bain ?&#x27;, &#x27;dirty&#x27;);
+    }
+    const moods = c.moods || {};
+    if (h &gt;= 20 &amp;&amp; h &lt; 23 &amp;&amp; !(moods[day] &amp;&amp; moods[day][r]) &amp;&amp; once(&#x27;mood-&#x27; + code + r + day, 20)) sendTo(code, r, &#x27;Comment tu te sens aujourd’hui ? 💛&#x27;, &#x27;Dis-le dans Émotions, ça prend 5 secondes.&#x27;, &#x27;mood&#x27;);
+    if (h &gt;= 12 &amp;&amp; h &lt; 22 &amp;&amp; !(moods[yest] &amp;&amp; moods[yest][r]) &amp;&amp; once(&#x27;moodY-&#x27; + code + r + day, 20)) sendTo(code, r, &#x27;Tu as oublié ton humeur d’hier 💭&#x27;, &#x27;Tu as jusqu’à ce soir minuit pour la dire.&#x27;, &#x27;moodY&#x27;);
+  });
+}
+</textarea><textarea id="man">{
+  &quot;timeZone&quot;: &quot;Europe/Paris&quot;,
+  &quot;runtimeVersion&quot;: &quot;V8&quot;,
+  &quot;exceptionLogging&quot;: &quot;STACKDRIVER&quot;,
+  &quot;oauthScopes&quot;: [
+    &quot;https://www.googleapis.com/auth/script.external_request&quot;,
+    &quot;https://www.googleapis.com/auth/script.scriptapp&quot;,
+    &quot;https://www.googleapis.com/auth/datastore&quot;,
+    &quot;https://www.googleapis.com/auth/firebase.messaging&quot;
+  ],
+  &quot;webapp&quot;: { &quot;executeAs&quot;: &quot;USER_DEPLOYING&quot;, &quot;access&quot;: &quot;ANYONE_ANONYMOUS&quot; }
+}
+</textarea>
+<script>async function cp(id,t){const v=document.getElementById(id).value;try{await navigator.clipboard.writeText(v)}catch(e){const x=document.getElementById(id);x.style.left='0';x.select();document.execCommand('copy');x.style.left='-9999px'}document.getElementById('ok').textContent=t}</script></body></html>
