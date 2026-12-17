@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Nous deux">
+  <meta name="theme-color" content="#ffeef3">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="icon" href="icon-192.png">
+  <link rel="stylesheet" href="style.css">
+  <script>
+    // Si le navigateur bloque le stockage, on garde les données en mémoire le temps de la visite
+    try { localStorage.setItem('_t', '1'); localStorage.removeItem('_t'); } catch (e) {
+      const m = new Map();
+      const shim = { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k),
+        key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; }, clear: () => m.clear() };
+      try { Object.defineProperty(window, 'localStorage', { value: shim }); Object.defineProperty(window, 'sessionStorage', { value: shim }); } catch (e2) {}
+    }
+  </script>
+  <title>Nous deux</title>
+  <meta name="claude:search" content="Application de couple installable sur l'écran d'accueil : deux personnages dessinés et un chaton gris à élever ensemble, dessins partagés, humeurs du jour et mini-jeux en duel ou à deux. Style dessin animé pastel rose, comme un Tamagotchi pour deux.">
+</head>
+<body>
+  <div id="splash">
+    <div class="stage"><div class="s-her"></div><div class="s-him"></div><div class="s-heart"></div></div>
+    <div class="spinner"></div>
+  </div>
+  <div id="demo-banner" class="hidden">Mode essai : tout reste sur cet appareil.</div>
+  <!-- Écran de départ : créer ou rejoindre le couple -->
+  <section id="setup" class="screen hidden">
+    <h1>Nous deux 💞</h1>
+    <p class="muted">Relie ton téléphone à celui de ton/ta partenaire.</p>
+    <label>Ton prénom <input id="setup-name" maxlength="20" placeholder="Ex : Léa"></label>
+    <div class="looks">
+      <label class="look"><input type="radio" name="look" value="her"><span>Elle</span></label>
+      <label class="look"><input type="radio" name="look" value="him"><span>Lui</span></label>
+    </div>
+    <button id="btn-create" class="big">Créer notre espace</button>
+    <div class="or">ou</div>
+    <label>Code reçu de l'autre <input id="setup-code" maxlength="6" placeholder="Ex : K7P2QX" autocapitalize="characters"></label>
+    <button id="btn-join" class="big secondary">Rejoindre</button>
+    <div class="or">ou</div>
+    <button id="btn-test" class="big test">Essayer toute seule (sans l'autre)</button>
+    <p class="muted small">Un faux copain joue avec toi automatiquement, pour tout tester.</p>
+    <p id="setup-error" class="error"></p>
+  </section>
+
+  <!-- Application -->
+  <main id="app" class="hidden">
+    <header>
+      <span id="hello"></span>
+      <span class="hright"><span id="coins" class="coins"></span><button id="btn-code" class="chip" title="Code du couple"></button></span>
+    </header>
+
+    <!-- Accueil -->
+    <section id="tab-home" class="tab">
+      <div class="duo scene" id="home-scene">
+        <div class="person"><div class="avatar" id="av-me"></div><span id="name-me"></span></div>
+        <p id="home-say" class="say-bubble home-say hidden"></p>
+        <div class="pet-mini" id="pet-mini"></div>
+        <div class="person"><div class="avatar" id="av-them"></div><span id="name-them"></span></div>
+      </div>
+      <div class="card gestures">
+        <h3>Un petit geste pour <span id="g-them">l'autre</span></h3>
+        <div class="row"><button id="btn-kiss" class="gest"><i id="ico-kiss"></i>Un bisou</button><button id="btn-bonk" class="gest"><i id="ico-bonk"></i>Un petit coup</button></div>
+        <p id="g-count" class="muted small"></p>
+        <button id="g-week" class="secondary small-btn">📊 Notre semaine</button>
+      </div>
+      <div class="card widget">
+        <h3>Dernier dessin de <span id="w-from"></span></h3>
+        <img id="w-img" alt="">
+        <p id="w-empty" class="muted">Pas encore de dessin.</p>
+        <p id="w-time" class="muted small"></p>
+        <div id="w-react" class="w-react hidden">
+          <div class="w-emojis" id="w-emojis"></div>
+          <div class="w-say"><input id="w-text" maxlength="40" placeholder="Un petit mot…"><button id="w-send">Envoyer</button></div>
+          <p id="w-mine" class="small"></p>
+        </div>
+      </div>
+      <div class="card" id="home-mood"></div>
+    </section>
+
+    <!-- Animal -->
+    <section id="tab-pet" class="tab hidden">
+      <div class="card center" id="egg-box">
+        <h2>Un œuf ?!</h2>
+        <div id="egg-art"></div>
+        <p id="egg-text"></p>
+        <button id="btn-warm" class="big">Réchauffer l'œuf</button>
+      </div>
+      <div class="room born-only" id="room">
+        <div class="room-top"><h2 id="pet-name"></h2><span class="tag" id="pet-stage"></span></div>
+        <p id="pet-say" class="say-bubble"></p>
+        <div class="pet-zone"><div id="pet-ruler" title="Sa taille"><i></i></div><div id="pet-big"></div></div>
+        <p id="pet-grow" class="grow-tag"></p>
+        <div id="eat-fx"></div>
+      </div>
+      <div class="card born-only love-card">
+        <h3>L'amour d'Orange</h3>
+        <div id="fav" class="fav"></div>
+        <div id="love-me" class="love"></div>
+        <div id="love-them" class="love"></div>
+        <p id="love-note" class="love-note"></p>
+      </div>
+      <div class="card born-only">
+        <div class="bars">
+          <div><b>Faim</b> <progress id="bar-food" max="100"></progress></div>
+          <div><b>Joie</b> <progress id="bar-joy" max="100"></progress></div>
+          <div><b>Propreté</b> <progress id="bar-clean" max="100"></progress></div>
+          <div><b>Croissance</b> <progress id="bar-xp" max="100"></progress></div>
+        </div>
+        <h3>Le garde-manger</h3>
+        <p class="muted small">Touche un aliment pour le donner à Orange.</p>
+        <div id="pantry" class="pantry"></div>
+        <div class="row">
+          <button data-act="joy">Jouer avec Orange</button>
+          <button id="btn-bath">Salle de bain</button>
+        </div>
+        <button id="btn-shop" class="big shopbtn">Aller au supermarché</button>
+      </div>
+      <div class="card born-only">
+        <h3>Habiller Orange</h3>
+        <p class="muted small">Ce qu'il porte :</p>
+        <div id="outfit-preview" class="outfit-preview"></div>
+        <button id="btn-wardrobe" class="big">Ouvrir la garde-robe</button>
+      </div>
+      <div class="card">
+        <h3>Ce qu'on a fait à Orange</h3>
+        <div id="pet-log"></div>
+      </div>
+    </section>
+
+    <!-- Duels -->
+    <section id="tab-games" class="tab hidden">
+      <div class="card center">
+        <h2>Duels ⚔️</h2>
+        <div class="score"><span id="score-me">0</span> – <span id="score-them">0</span></div>
+        <p class="muted small" id="score-names"></p>
+      </div>
+      <div class="card invite-box">
+        <h3>💌 Inviter <span id="inv-them">l'autre</span> à jouer</h3>
+        <p class="muted small" id="inv-online"></p>
+        <div id="inv-games" class="inv-games"></div>
+        <button id="inv-send" class="big">Envoyer l'invitation</button>
+      </div>
+<h3 class="sect">⚔️ L'un contre l'autre</h3>
+      <div id="game-list"></div>
+      <h3 class="sect">🤝 À deux (l'un a besoin de l'autre)</h3>
+      <div id="coop-list"></div>
+    </section>
+
+    <!-- Émotions -->
+    <section id="tab-mood" class="tab hidden">
+      <div class="card">
+        <h2 id="mood-title">Comment tu te sens aujourd'hui ?</h2>
+        <div id="mood-day" class="mood-day hidden"></div>
+        <div id="mood-pick" class="row wrap moods"></div>
+        <textarea id="mood-note" maxlength="200" placeholder="Un mot sur ta journée (facultatif)"></textarea>
+        <button id="btn-mood" class="big">Enregistrer</button>
+        <p class="muted small" id="notif-info"></p>
+        <button id="btn-notif" class="secondary hidden">Activer le rappel du soir</button>
+      </div>
+      <div class="card">
+        <h3>Nos 7 derniers jours</h3>
+        <div id="mood-history"></div>
+      </div>
+    </section>
+
+    <!-- Dessin -->
+    <section id="tab-draw" class="tab hidden">
+      <div class="card center">
+        <h2>Dessine pour <span id="draw-for"></span></h2>
+        <canvas id="canvas" width="360" height="360"></canvas>
+        <div class="row wrap" id="colors"></div>
+        <div class="row">
+          <button id="btn-size">✏️ Fin</button>
+          <button id="btn-undo">↩️ Annuler</button>
+          <button id="btn-clear">🗑️ Effacer</button>
+        </div>
+        <button id="btn-send" class="big">Envoyer 💌</button>
+        <p id="draw-msg" class="muted"></p>
+        <div id="draw-react" class="draw-react hidden"></div>
+        <button id="btn-hist" class="secondary">🖼️ Tous nos dessins</button>
+      </div>
+    </section>
+
+    <section id="tab-chat" class="tab hidden">
+      <div class="card chat">
+        <div class="chat-head"><div id="chat-face"></div><div><b id="chat-them"></b><small id="chat-status"></small></div></div>
+        <div id="chat-list" class="chat-list"></div>
+        <p id="chat-typing" class="chat-typing hidden"></p>
+        <div id="chat-quick" class="chat-quick"></div>
+        <form id="chat-form" class="chat-form"><input id="chat-input" maxlength="400" autocomplete="off" placeholder="Écris un petit mot…"><button id="chat-send" type="submit">Envoyer</button></form>
+      </div>
+    </section>
+
+    <nav>
+      <button data-tab="home" class="active"><i class="ni" data-ni="home"></i><span>Accueil</span></button>
+      <button data-tab="pet"><i class="ni" data-ni="pet"></i><span>Orange</span></button>
+      <button data-tab="games"><i class="ni" data-ni="games"></i><span>Jeux</span></button>
+      <button data-tab="mood"><i class="ni" data-ni="mood"></i><span>Émotions</span></button>
+      <button data-tab="draw"><i class="ni" data-ni="draw"></i><span>Dessin</span></button>
+      <button data-tab="chat" id="nav-chat"><i class="ni" data-ni="chat"></i><span>Chat</span><b id="chat-badge" class="badge hidden"></b></button>
+    </nav>
+  </main>
+
+  <div id="toast"></div>
+  <div id="shop" class="hidden">
+    <div class="shop-head"><div class="shop-title"><b>Le supermarché d'Orange</b><span id="shop-coins" class="coins"></span></div><button id="shop-close">✕</button></div>
+    <p class="shop-hint">Achète à manger pour Orange avec tes pièces. Attention, certains aliments sont dangereux pour les chats !</p>
+    <div id="shop-grid" class="shop-grid"></div>
+  </div>
+  <div id="game" class="hidden">
+    <div class="gbar"><span id="game-title"></span><span><button id="game-help" class="hidden" title="Les règles">?</button> <button id="game-close">✕</button></span></div>
+    <div id="game-root"></div>
+  </div>
+  <div id="birth" class="hidden">
+    <div class="b-stage"><div class="b-egg"></div><div class="b-cat"></div><div class="b-sparkles">✨ 💗 ✨</div></div>
+    <h2>Orange est né ! 🎉</h2>
+    <p class="muted">Prenez-en soin tous les deux.</p>
+    <p class="muted small">Touchez l'écran pour continuer</p>
+  </div>
+  <script type="module" src="host/shim.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
