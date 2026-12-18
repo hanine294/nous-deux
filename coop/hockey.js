@@ -27,13 +27,13 @@ function play(api, ai) {
   const mine = (y) => (me === 'a' ? y > H / 2 : y < H / 2); // ce point est-il dans MA moitié ?
   const myGoalY = me === 'a' ? H : 0, dirToMe = me === 'a' ? 1 : -1;
   const lvl = api.g.lvl || 1;
-  let puck = { x: W / 2, y: H / 2, vx: 0, vy: 0, gd: 0, gb: '' }, owner = null, curN = 0, off = { x: 0, y: 0 };
+  let puck = { x: W / 2, y: H / 2, vx: 0, vy: 0, gd: 0, gb: '' }, owner = null, curN = 0, curR = '', off = { x: 0, y: 0 };
   const mal = { x: W / 2, y: me === 'a' ? H - 70 : 70, vx: 0, vy: 0, r: MR0 }, tgt = { x: mal.x, y: mal.y };
   const them = { x: W / 2, y: me === 'a' ? 70 : H - 70, r: MR0 }, themT = { ...them };
   let bigUntil = 0, star = null, nextStar = performance.now() + 9000 + Math.random() * 6000;
   let lastSnap = 0, lastMal = 0, lastMalSent = '', ended = false, startT = performance.now(), msg = '', msgUntil = 0, lastPts = { ...(api.g.pts || {}) };
   const sparks = [];
-  let retreatUntil = 0;
+  let retreatUntil = 0, lastClaim = 0;
 
   if (!ai) api.root.innerHTML = `<div class="gpanel hk">
       <div class="hk-score"><span class="hk-them">${esc(api.them)} <b id="hk-t">0</b></span><small>Premier à ${WIN}</small><span class="hk-me">Toi <b id="hk-m">0</b></span></div>
@@ -51,13 +51,16 @@ function play(api, ai) {
     puck = { x: p.x, y: p.y, vx: p.vx || 0, vy: p.vy || 0, gd: p.gd || 0, gb: p.gb || '' };
   };
   const pull = () => {
-    const pa = api.g.pk?.a, pb = api.g.pk?.b, p = (pa?.n || 0) >= (pb?.n || 0) ? pa : pb;
-    if (!p || !(p.n > curN)) return;
+    // ordre total (numéro, puis rôle) : en cas d'égalité, les deux téléphones choisissent le même message
+    const pa = api.g.pk?.a, pb = api.g.pk?.b, p = (pb?.n || 0) >= (pa?.n || 0) && pb ? pb : pa, pr = p === pb ? 'b' : 'a';
+    if (!p || !(p.n > curN || (p.n === curN && pr > curR))) return;
+    curR = pr;
+    if (p.o === me && owner === me) { curN = p.n; return; } // déjà à moi (je l'ai pris en premier) : je garde mon palet
     curN = p.n; const was = owner; owner = p.o;
     takeState(p, was !== null);
   };
   const send = (newOwner) => {
-    curN++; owner = newOwner;
+    curN++; curR = me; owner = newOwner;
     api.setPath(`pk/${me}`, { n: curN, o: newOwner, x: Math.round(puck.x * 10) / 10, y: Math.round(puck.y * 10) / 10, vx: Math.round(puck.vx), vy: Math.round(puck.vy), gd: puck.gd, gb: puck.gb });
     lastSnap = performance.now();
   };
@@ -118,7 +121,11 @@ function play(api, ai) {
       if (!mine(puck.y) && puck.vy * dirToMe < 0) send(o);
     } else {
       // chez l'autre : on attend son envoi, le palet ne rentre pas chez moi tout seul
-      if (mine(puck.y) && owner === o) { puck.y = H / 2 - dirToMe * 0.5; puck.vy *= 0.2; }
+      // le palet arrive chez moi : je le prends tout de suite (sans attendre le message de l'autre, qui a du retard)
+      if (mine(puck.y) && owner === o) {
+        if (puck.vy * dirToMe > 0 && performance.now() - lastClaim > 600) { lastClaim = performance.now(); send(me); return; }
+        puck.y = H / 2 - dirToMe * 0.5; puck.vy *= 0.2;
+      }
       if (owner === o && (me === 'a' ? puck.y < -PR : puck.y > H + PR)) { puck.vx = 0; puck.vy = 0; }
     }
   };
@@ -204,6 +211,7 @@ function play(api, ai) {
 
   // ---- boucle ----
   let last = performance.now(), acc = 0;
+  if (!ai) cv.__hk = { tgt, mal, me, get puck() { return puck; }, get owner() { return owner; }, get pts() { return api.g.pts; }, get pk() { return api.g.pk; }, get curN() { return curN; } };
   if (ai) globalThis.__hkAI = { get puck() { return puck; }, get owner() { return owner; }, get mal() { return mal; }, place(x, y) { puck = { x, y, vx: 0, vy: 0, gd: 0, gb: '' }; send(me); } };
   const loop = (now) => {
     if (!cv.isConnected || ended) return;
@@ -219,7 +227,7 @@ function play(api, ai) {
     const kk = 1 - Math.exp(-14 * dt); them.x += (themT.x - them.x) * kk; them.y += (themT.y - them.y) * kk; them.r = themT.r;
     // envois
     if (now - lastMal > 90) { lastMal = now; const s = `${Math.round(mal.x)},${Math.round(mal.y)},${Math.round(mal.r)}`; if (s !== lastMalSent) { lastMalSent = s; api.setPath(`m/${me}`, { x: Math.round(mal.x), y: Math.round(mal.y), r: Math.round(mal.r) }); } }
-    if (owner === me && now - lastSnap > 220 && (Math.abs(puck.vx) + Math.abs(puck.vy) > 5)) send(me);
+    if (owner === me && now - lastSnap > 160 && (Math.abs(puck.vx) + Math.abs(puck.vy) > 5)) send(me);
     // étoile bonus dans ma moitié
     if (go && !star && now > nextStar) { star = { x: 50 + Math.random() * (W - 100), y: me === 'a' ? H / 2 + 60 + Math.random() * (H / 2 - 150) : 90 + Math.random() * (H / 2 - 150), k: Math.random() < 0.5 ? 'big' : 'gold', until: now + 9000 }; api.setPath(`st/${me}`, { x: Math.round(star.x), y: Math.round(star.y) }); }
     if (star && now > star.until) { star = null; api.setPath(`st/${me}`, null); nextStar = now + 10000 + Math.random() * 8000; }
