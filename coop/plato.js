@@ -279,6 +279,7 @@ function footPlay(api, ai) {
   const L = moveList(api, (m, n) => {
     // un tir : tout le monde le rejoue (le tireur l'a déjà lancé chez lui)
     if (sim && sim.n === n) return;
+    if (n < resDone) return; // résultat déjà appliqué (arrivé avant le coup, ou retour dans la partie)
     P.forEach((p, k) => { const r = (api.g.res?.[n - 1]?.pos) || null; if (r) { p.x = r[k * 2]; p.y = r[k * 2 + 1]; } p.vx = 0; p.vy = 0; });
     P[m.i].vx = m.vx; P[m.i].vy = m.vy; sim = { n, by: m.by, goal: null, t: performance.now() }; turn = null;
   });
@@ -300,14 +301,26 @@ function footPlay(api, ai) {
     hud();
   };
   let resDone = 0;
-  const pullRes = () => { while (!sim && api.g.res?.[resDone]) { applyRes(resDone, api.g.res[resDone]); resDone++; } if (sim && sim.done && api.g.res?.[sim.n] && resDone === sim.n) { applyRes(sim.n, api.g.res[sim.n]); resDone++; } };
+  const pullRes = () => {
+    while (api.g.res?.[resDone] && (!sim || resDone < sim.n || (sim.done && resDone === sim.n))) {
+      const r = api.g.res[resDone];
+      if (sim && resDone < sim.n) { if (r.goal) score[r.goal]++; resDone++; continue; } // ancien résultat : seul le score compte
+      applyRes(resDone, r); resDone++;
+    }
+    if (sim && sim.n < resDone) { sim = null; hud(); } // sécurité : ce tir est déjà réglé
+    // le tireur a quitté l'app avant d'envoyer le résultat : on le calcule nous-mêmes (même calcul des deux côtés)
+    if (sim && sim.done && sim.by !== me && !api.g.res?.[sim.n] && performance.now() - sim.doneAt > 6000 && !sim.sent) {
+      sim.sent = true; const goal = sim.goal, pos = goal ? formation().flat() : P.flatMap((p) => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]);
+      api.setPath(`res/${sim.n}`, { pos, goal: goal || null, next: goal ? oth(goal) : oth(sim.by) });
+    }
+  };
   api.onChange(pullRes); api.every(300, pullRes);
   const tick = (k) => {
     if (!sim || sim.done) return;
     const g = fSim(P, k);
     if (g) sim.goal = g;
     if (g || !fMoving(P) || performance.now() - sim.t > 9000) {
-      sim.done = true;
+      sim.done = true; sim.doneAt = performance.now();
       const bl = P[6]; if (!g && Math.abs(bl.x - FW / 2) < FGW / 2) { if (bl.y < BR) sim.goal = 'a'; else if (bl.y > FH - BR) sim.goal = 'b'; } // arrêté sur la ligne : il est dedans
       if (sim.by === me) { // c'est moi qui ai tiré : je donne le résultat officiel
         const goal = sim.goal, pos = goal ? formation().flat() : P.flatMap((p) => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]);
@@ -380,5 +393,5 @@ function footPlay(api, ai) {
     requestAnimationFrame(frame);
   }
   if (cv) cv.__pl = { P, score, get turn() { return turn; }, get sim() { return !!sim; }, myIdx, kick: (i, vx, vy) => { if (over || turn !== me || sim) return 0; shootWith(i, vx, vy); return 1; } };
-  L.pull(); pullRes(); hud();
+  pullRes(); L.pull(); pullRes(); hud();
 }
