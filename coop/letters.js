@@ -187,16 +187,17 @@ function cwPlay(api, ai) {
 const SC = 6, SR = 8, S_TIME = 150;
 const sLetters = (seed) => { const r = rng(seed), pool = Object.entries(FREQ).flatMap(([l, n]) => Array(n).fill(l)), out = []; let v = 0; for (let k = 0; k < 400; k++) { let l = pool[Math.floor(r() * pool.length)]; const vow = 'AEIOU'.includes(l); if (!vow && k - v > 2) { l = 'AEIOUAEE'[Math.floor(r() * 8)]; } if ('AEIOU'.includes(l)) v = k; out.push(l + Math.floor(r() * SC)); } return out; };
 export const spell = {
-  id: 'spell', emoji: '🔤', name: 'La pluie de lettres', desc: 'En même temps, chacun sur sa grille : les lettres tombent, forme des mots pour les faire disparaître avant que ça déborde. Le plus gros score gagne !',
+  id: 'spell', levels: true, emoji: '🔤', name: 'La pluie de lettres', desc: 'En même temps, chacun sur sa grille : les lettres tombent, forme des mots pour les faire disparaître avant que ça déborde. À chaque niveau, ça tombe plus vite et la grille démarre plus remplie !',
   chat: ['😱 Ça déborde !', '😮 Joli mot', '🔥 Vite', '😘 Bisou', '😤 Revanche', '👍'],
-  init: (seed, count) => ({ seed, lvl: Math.min(6, (count || 0) + 1) }),
+  init: (seed, count) => ({ seed, lvl: (count || 0) + 1 }),
   run(api) { spPlay(api, false); }, soloBot(api) { spPlay(api, true); },
 };
 const sTime = () => (typeof window !== 'undefined' && window.__SP_TIME) || S_TIME;
 function spPlay(api, ai) {
   const me = api.role, o = oth(me), seq = sLetters(api.g.seed || 1);
   const cols = Array.from({ length: SC }, () => []); let k = 0;
-  for (; k < 18; k++) { const l = seq[k]; cols[+l[1]].push(l[0]); }
+  const LV = api.g.lvl || 1;
+  for (; k < Math.min(32, 16 + LV * 2); k++) { const l = seq[k]; if (cols[+l[1]].length < SR - 2) cols[+l[1]].push(l[0]); }
   let score = 0, over = false, ended = false, sel = [], startT = Date.now(), nextDrop = Date.now() + 4000, finAt = 0, lastW = 0, wN = 0, words = 0, best = '';
   const elapsed = () => (Date.now() - startT) / 1000, left = () => Math.max(0, sTime() - elapsed());
   const boardStr = () => { let s = ''; for (let r = SR - 1; r >= 0; r--) for (let c = 0; c < SC; c++) s += cols[c][r] || '-'; return s; };
@@ -229,7 +230,7 @@ function spPlay(api, ai) {
   };
   let lastFin = 0;
   const tickAll = () => {
-    if (!over) { if (Date.now() >= nextDrop) { drop(); const lv = api.g.lvl || 1; nextDrop = Date.now() + Math.max(1100, 3600 - elapsed() * 14 - lv * 120); } if (left() <= 0) stop('time'); }
+    if (!over) { if (Date.now() >= nextDrop) { drop(); const lv = api.g.lvl || 1; nextDrop = Date.now() + Math.max(Math.max(700, 1100 - lv * 20), 3600 - elapsed() * (14 + Math.min(10, lv)) - Math.min(20, lv) * 120); } if (left() <= 0) stop('time'); }
     // fin de partie (c'est l'hôte qui décide)
     if (ended) return; const g = api.g, sm = score, st = g.sc?.[o] || 0;
     const both = (over || g.fin?.[me]) && g.fin?.[o];
@@ -256,7 +257,7 @@ function spPlay(api, ai) {
   render = () => {
     if (!grid.isConnected) return;
     $('#sp-m').textContent = score; $('#sp-t').textContent = api.g.sc?.[o] || 0;
-    $('#sp-time').innerHTML = over ? (api.g.fin?.[o] ? 'Fin !' : `On attend ${esc(api.them)}…`) : `⏱ ${Math.ceil(left())} s`;
+    $('#sp-time').innerHTML = over ? (api.g.fin?.[o] ? 'Fin !' : `On attend ${esc(api.them)}…`) : `<small>Niv. ${LV}</small> ⏱ ${Math.ceil(left())} s`;
     const w = sel.map(([c, r]) => cols[c][r]).join('');
     $('#sp-word').innerHTML = Date.now() < msgT ? `<span class="sp-msg">${esc(msg)}</span>` : w ? `${w} ${w.length >= 3 && DICT ? (isWord(w) ? '✅' : '') : ''}` : (DICT ? '&nbsp;' : '📖 Chargement du dictionnaire…');
     let h = ''; const danger = Math.max(...cols.map((x) => x.length)) >= SR - 1;

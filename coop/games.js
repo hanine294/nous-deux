@@ -846,9 +846,9 @@ const WS_WORDS = ['CHAT', 'ORANGE', 'AMOUR', 'BISOU', 'CALIN', 'COEUR', 'SOURIRE
   'DOUCEUR', 'TENDRESSE', 'MAISON', 'COUSSIN', 'PELOTE', 'MOUSTACHE', 'PATTE', 'SIESTE', 'FRAISE', 'BALADE', 'SECRET', 'FOREVER', 'NOUS'];
 const WS_COL = { a: '#ff7aa2', b: '#6aa9ff' };
 function makeWordSearch(seed, count) {
-  const r = rng(seed), lvl = Math.min(4, count);
+  const r = rng(seed), lvl = count || 0;
   r(); r();
-  const size = 10 + lvl, nWords = 10 + lvl * 2;
+  const size = Math.min(15, 10 + Math.floor(lvl * 0.6)), nWords = Math.min(26, 10 + Math.floor(lvl * 1.5));
   const fwd = [[1, 0], [0, 1], [1, 1], [1, -1]], back = [[-1, 0], [0, -1], [-1, -1], [-1, 1]];
   const grid = Array(size * size).fill('');
   const put = (w, dirs) => {
@@ -868,7 +868,7 @@ function makeWordSearch(seed, count) {
   // un thème différent à chaque partie (20 thèmes, plus de 500 mots)
   const theme = THEME_NAMES[Math.floor(r() * THEME_NAMES.length)];
   const words = [], pool = [...new Set([...shuffle(THEMES[theme], r), ...shuffle(WS_WORDS, r)])].filter((w) => w.length <= size && w.length >= 3);
-  const pickDirs = () => (r() < (lvl === 0 ? 0.2 : 0.5) ? back : fwd);
+  const pickDirs = () => (r() < (lvl === 0 ? 0.2 : Math.min(0.7, 0.4 + lvl * 0.03)) ? back : fwd);
   let bonus = null;
   for (const w of pool) {
     if (words.length >= nWords && bonus) break;
@@ -876,12 +876,13 @@ function makeWordSearch(seed, count) {
     else if (w.length >= 5 && put(w, [...fwd, ...back])) bonus = w;
   }
   // pièges : des débuts de mots (il manque la dernière lettre) cachés ailleurs
-  for (const w of words.slice(0, 3 + lvl)) put(w.slice(0, -1), [...fwd, ...back]);
+  for (const w of words.slice(0, Math.min(words.length, 3 + lvl))) put(w.slice(0, -1), [...fwd, ...back]);
   const AZ = 'ABCDEFGHIJLMNOPRSTUVEAIOUSNRT';
   for (let i = 0; i < grid.length; i++) if (!grid[i]) grid[i] = AZ[Math.floor(r() * AZ.length)];
   const mine = shuffle(words, r);
-  return { size, grid: grid.join(''), bonus, lists: { a: mine.filter((_, i) => i % 2 === 0), b: mine.filter((_, i) => i % 2 === 1) }, found: {}, sel: {}, hints: { a: 3, b: 3 },
-    endAt: Date.now() + (170 + lvl * 25) * 1000, lvl: lvl + 1, theme };
+  const hn = Math.max(1, 3 - Math.floor(lvl / 5));
+  return { size, grid: grid.join(''), bonus, lists: { a: mine.filter((_, i) => i % 2 === 0), b: mine.filter((_, i) => i % 2 === 1) }, found: {}, sel: {}, hints: { a: hn, b: hn },
+    endAt: Date.now() + Math.round(60 + words.length * Math.max(8.5, 14 - lvl * 0.35)) * 1000, lvl: lvl + 1, theme };
 }
 const cellsBetween = (size, s, e) => {
   const x0 = s % size, y0 = Math.floor(s / size), x1 = e % size, y1 = Math.floor(e / size);
@@ -899,7 +900,7 @@ function findWord(grid, size, w) {
   return null;
 }
 export const wordsearch = {
-  id: 'wordsearch', emoji: '🔤', name: 'Mots mêlés à deux', desc: 'Même grille, mais chacun n’a que la moitié de la liste des mots.',
+  id: 'wordsearch', levels: true, emoji: '🔤', name: 'Mots mêlés à deux', desc: 'Même grille, mais chacun n’a que la moitié de la liste des mots.',
   chat: ['🔍 Cherche !', '👀 Trouvé', '🆘 Aide-moi', '⬆️ En haut', '⬇️ En bas', '👍'],
   init: (seed, count) => makeWordSearch(seed, count),
   run(api) {
@@ -1023,14 +1024,14 @@ export function gardenNow(gd) {
 // Tu vois en direct ce que l'autre est en train d'écrire. Chaque mot trouvé dévoile une lettre du MOT SECRET.
 const WD_SECRETS = ['ORANGE', 'AMOUR', 'BISOU', 'CALIN', 'TENDRESSE', 'ENSEMBLE', 'BONHEUR', 'TOUJOURS', 'DOUCEUR', 'COMPLICE'];
 function makeWordsDuo(seed, count) {
-  const r = rng(seed), lvl = Math.min(4, count); r(); r();
-  const n = 8 + lvl * 2, picked = [], used = new Set();
+  const r = rng(seed), lvl = count || 0; r(); r();
+  const n = Math.min(18, 8 + Math.floor(lvl * 1.2)), picked = [], used = new Set();
   for (const c of shuffle(CLUES, r)) { if (picked.length >= n) break; const w = c[2]; if (used.has(w) || w.length > 12 || (lvl < 2 && w.length > 9)) continue; used.add(w); picked.push(c); }
   const secret = shuffle(WD_SECRETS.filter((w) => w.length <= picked.length), r)[0];
-  return { lvl: lvl + 1, words: picked.map(([e, c, w], i) => ({ e, c, w, own: i % 2 ? 'b' : 'a' })), secret, sol: {}, fill: {}, hints: { a: 3, b: 3 }, rev: {}, dur: 240 + lvl * 30, pen: 0 };
+  return { lvl: lvl + 1, words: picked.map(([e, c, w], i) => ({ e, c, w, own: i % 2 ? 'b' : 'a' })), secret, sol: {}, fill: {}, hints: { a: Math.max(1, 3 - Math.floor(lvl / 5)), b: Math.max(1, 3 - Math.floor(lvl / 5)) }, rev: {}, dur: Math.round(40 + picked.length * Math.max(15, 28 - lvl * 0.8)), pen: 0 };
 }
 export const wordsduo = {
-  id: 'wordsduo', emoji: '🔤', name: 'Les mots d’Orange', desc: 'Des mots à trouver ensemble : chacun n’a que la moitié des indices. Mot secret à dévoiler !',
+  id: 'wordsduo', levels: true, emoji: '🔤', name: 'Les mots d’Orange', desc: 'Des mots à trouver ensemble : chacun n’a que la moitié des indices. Mot secret à dévoiler !',
   chat: ['🔤 Ton indice ?', '👀 Je cherche', '✅ Trouvé !', '🆘 Aide-moi', '🔢 Combien de lettres ?', '💡 Ça commence par…', '👍'],
   init: (seed, count) => makeWordsDuo(seed, count),
   run(api) {
@@ -1107,12 +1108,12 @@ export const wordsduo = {
 // Chacun a sa canne et promène son hameçon dans le lac avec le doigt. Quand ça mord : « Mouliner ! » vite.
 // La CARPE GÉANTE ne se pêche qu'à deux : quand elle mord, l'autre doit venir mouliner aussi.
 // 🐡 poisson-globe : toxique, pas pour Orange ! 👢 vieille botte : rien. Les poissons vont dans le garde-manger d'Orange.
-const FISH_KINDS = { n: { e: '🐟', p: 1, f: 1 }, t: { e: '🐠', p: 2, f: 1 }, g: { e: '🐡', p: -2, f: 0 }, j: { e: '👢', p: 0, f: 0 }, big: { e: '🐟', p: 6, f: 3 } };
+const FISH_KINDS = { n: { e: '🐟', p: 1, f: 1 }, t: { e: '🐠', p: 2, f: 1 }, g: { e: '🐡', p: -2, f: 0 }, j: { e: '👢', p: 0, f: 0 }, big: { e: '🐟', p: 6, f: 3 }, o: { e: '🐙', p: 4, f: 2, hard: 1.6 }, z: { e: '🦑', p: 3, f: 2, hard: 1.3, zig: 1 }, s: { e: '🦀', p: -1, f: 0 } };
 const FISH_MS = 120000;
 export const fishing = {
-  id: 'fishing', emoji: '🎣', name: 'La pêche d’Orange', desc: 'Pêchez ensemble, en même temps : chacun sa canne, la carpe géante se tire à deux. Le poisson va à Orange !',
+  id: 'fishing', levels: true, emoji: '🎣', name: 'La pêche d’Orange', desc: 'Pêchez ensemble, en même temps : chacun sa canne, la carpe géante se tire à deux. À chaque niveau : objectif plus haut, poissons plus rapides, pieuvres et calamars, pêche de nuit…',
   chat: ['🎣 Ça mord !', '🐋 Viens m’aider !', '⬅️ À gauche', '➡️ À droite', '⬇️ Plus profond', '🐡 Attention globe', '👍'],
-  init: (seed) => ({ seed, startAt: Date.now(), endAt: Date.now() + FISH_MS, caught: {}, bite: {}, hook: {}, pull: {} }),
+  init: (seed, count) => ({ seed, lvl: (count || 0) + 1, startAt: Date.now(), endAt: Date.now() + FISH_MS, caught: {}, bite: {}, hook: {}, pull: {} }),
   run(api) {
     const me = api.role, o = me === 'a' ? 'b' : 'a', W = 320, H = 460, WATER = 110;
     html(api.root, `<div class="gpanel fsh"><div class="lv-hud"><b id="fs-st"></b><span id="fs-t"></span></div>
@@ -1129,13 +1130,16 @@ export const fishing = {
     if (api.host) api.every(1000, () => api.setPath('clk', Math.round(el() * 10) / 10));
     else api.every(200, () => { const c = api.g.clk; if (c == null || c === lastClk) return; lastClk = c; const target = c + 0.3; if (Math.abs(el() - target) > 1) t0 = performance.now() - target * 1000; });
     // les poissons : même chemin chez les deux (calculé à partir de la graine)
+    // niveau : poissons plus rapides, plus de pièges, nouvelles espèces, pêche de nuit, objectif plus haut
+    const LV = api.g.lvl || 1, speedK = 1 + Math.min(1.2, (LV - 1) * 0.07), bad = Math.min(0.3, 0.12 + (LV - 1) * 0.015), night = LV >= 4 && LV % 3 !== 2;
+    const GOAL = Math.min(api.solo ? 26 : 24, api.solo ? 15 + Math.floor((LV - 1) * 0.6) : 8 + Math.floor((LV - 1) * 0.9)), BITE_R = Math.max(12, 20 - (LV - 1) * 0.6), DECAY = 22 + Math.min(20, (LV - 1) * 1.5);
     const R = rng(api.g.seed), fish = [];
     for (let i = 0; i < 70; i++) {
-      const at = i * 1.7 + R() * 1.2, y = WATER + 40 + R() * (H - WATER - 80), dir = R() < 0.5 ? 1 : -1, sp = 30 + R() * 50, x = R();
-      const k = i % 14 === 9 ? 'big' : x < 0.12 ? 'g' : x < 0.2 ? 'j' : x < 0.45 ? 't' : 'n';
-      fish.push({ id: i, at, y, dir, sp: k === 'big' ? 22 : sp, k, wob: R() * 6 });
+      const at = i * 1.7 + R() * 1.2, y = WATER + 40 + R() * (H - WATER - 80), dir = R() < 0.5 ? 1 : -1, sp = (30 + R() * 50) * speedK, x = R();
+      const k = (i % 14 === 9 || (LV >= 6 && i % 14 === 3)) ? 'big' : x < bad ? 'g' : x < bad + 0.08 ? 'j' : LV >= 3 && x < bad + 0.08 + Math.min(0.08, LV * 0.012) ? 'o' : LV >= 5 && x < bad + 0.18 ? 'z' : LV >= 7 && x < bad + 0.22 ? 's' : x < 0.5 ? 't' : 'n';
+      fish.push({ id: i, at, y, dir, sp: k === 'big' ? 22 * speedK : k === 'z' ? sp * 1.4 : sp, k, wob: R() * 6 });
     }
-    const posOf = (f, t) => { const dt = t - f.at; if (dt < 0) return null; const x = f.dir > 0 ? -30 + dt * f.sp : W + 30 - dt * f.sp; if (x < -40 || x > W + 40) return null; return [x, f.y + Math.sin(dt * 2 + f.wob) * 8]; };
+    const posOf = (f, t) => { const dt = t - f.at; if (dt < 0) return null; const x = f.dir > 0 ? -30 + dt * f.sp : W + 30 - dt * f.sp; if (x < -40 || x > W + 40) return null; return [x, f.y + Math.sin(dt * (FISH_KINDS[f.k].zig ? 5 : 2) + f.wob) * (FISH_KINDS[f.k].zig ? 26 : 8)]; };
     let hook = { x: me === 'a' ? W * 0.3 : W * 0.7, y: WATER + 80 }, lastHookSend = 0, reel = null, taps = 0;
     const sendHook = () => { if (Date.now() - lastHookSend < 400) return; lastHookSend = Date.now(); api.setPath(`hook/${me}`, { x: Math.round(hook.x), y: Math.round(hook.y) }); };
     const pos = (e) => { const r = cv.getBoundingClientRect(); return [((e.clientX - r.left) * W) / r.width, ((e.clientY - r.top) * H) / r.height]; };
@@ -1150,7 +1154,7 @@ export const fishing = {
     const BIG_MS = 12000, bigP = (pu, at) => Math.min(60, (pu.a || 0) * 4) + Math.min(60, (pu.b || 0) * 4) - ((performance.now() - at) / 1000) * 2; // à deux obligatoire : chacun max 60 (15 tapes chacun)
     const big = () => { for (const [id, b] of Object.entries(api.g.bite || {})) { if (!b || caughtBy(id) || fish[id]?.k !== 'big') continue; seenAt[id] ??= performance.now(); if (performance.now() - seenAt[id] < BIG_MS) return { id: +id, ...b }; } return null; };
     api.root.querySelector('#fs-reel').onclick = () => {
-      if (reel) { reel.p += fish[reel.id].k === 'big' ? 0 : 14; taps++; if (fish[reel.id].k === 'big') api.setPath(`pull/${reel.id}/${me}`, taps); navigator.vibrate?.(15); return; }
+      if (reel) { reel.p += fish[reel.id].k === 'big' ? 0 : 14 / (FISH_KINDS[fish[reel.id].k].hard || 1); taps++; if (fish[reel.id].k === 'big') api.setPath(`pull/${reel.id}/${me}`, taps); navigator.vibrate?.(15); return; }
       const bg = big(); if (bg && bg.by !== me) { reel = { id: bg.id, p: 0, at: seenAt[bg.id] ?? performance.now(), help: true }; taps = api.g.pull?.[bg.id]?.[me] || 0; taps++; api.setPath(`pull/${bg.id}/${me}`, taps); say('Tu aides à tirer la carpe ! Mouline vite !'); return; }
       say('Rien au bout de la ligne… promène ton hameçon près d’un poisson');
     };
@@ -1158,7 +1162,7 @@ export const fishing = {
       const K = FISH_KINDS[f.k];
       if (caughtBy(f.id)) return;
       api.setPath(`caught/${f.id}`, { by: me, k: f.k });
-      say(f.k === 'g' ? '🐡 Poisson-globe : toxique, pas pour Orange ! -2' : f.k === 'j' ? '👢 Une vieille botte… raté !' : f.k === 'big' ? '🐟 LA CARPE GÉANTE ! Bravo à vous deux ! +6' : `${K.e} Attrapé ! +${K.p}`);
+      say(f.k === 'g' ? '🐡 Poisson-globe : toxique, pas pour Orange ! -2' : f.k === 's' ? '🦀 Un crabe qui pince ! -1' : f.k === 'o' ? '🐙 Une pieuvre ! +4' : f.k === 'z' ? '🦑 Un calamar ! +3' : f.k === 'j' ? '👢 Une vieille botte… raté !' : f.k === 'big' ? '🐟 LA CARPE GÉANTE ! Bravo à vous deux ! +6' : `${K.e} Attrapé ! +${K.p}`);
     };
     const draw = () => {
       if (!cv.isConnected || !api.root.querySelector('#fs-st')) return;
@@ -1184,6 +1188,11 @@ export const fishing = {
       const drawHook = (hk, col, x0) => { if (!hk) return; g.strokeStyle = '#ffffffcc'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x0, WATER - 60); g.quadraticCurveTo((x0 + hk.x) / 2, WATER - 20, hk.x, hk.y); g.stroke(); g.strokeStyle = col; g.lineWidth = 3; g.beginPath(); g.arc(hk.x, hk.y + 5, 6, 0, Math.PI); g.stroke(); g.fillStyle = col; g.beginPath(); g.arc(hk.x, hk.y - 6, 5, 0, 7); g.fill(); };
       drawHook(G.hook?.[o], o === 'a' ? '#ff4f8b' : '#3d8bff', o === 'a' ? W * 0.18 : W * 0.82);
       drawHook(hook, me === 'a' ? '#ff4f8b' : '#3d8bff', me === 'a' ? W * 0.18 : W * 0.82);
+      if (night) { // pêche de nuit : on ne voit que près des hameçons (lampes)
+        g.save(); g.fillStyle = 'rgba(8,16,40,.82)'; g.beginPath(); g.rect(0, WATER, W, H - WATER);
+        for (const hk of [hook, G.hook?.[o]]) if (hk) { g.moveTo(hk.x + 72, hk.y); g.arc(hk.x, hk.y, 72, 0, Math.PI * 2, true); }
+        g.fill('evenodd'); g.restore(); g.fillStyle = '#fff'; g.font = '12px system-ui'; g.fillText('🌙 Pêche de nuit', 50, WATER + 12);
+      }
       // jauge de moulinet
       if (reel) {
         const f = fish[reel.id], bigF = f.k === 'big';
@@ -1195,7 +1204,7 @@ export const fishing = {
       }
       const got = Object.values(G.caught || {}), pts = got.reduce((a, c) => a + (FISH_KINDS[c.k]?.p || 0), 0), forO = got.reduce((a, c) => a + (FISH_KINDS[c.k]?.f || 0), 0);
       const q = (s) => api.root.querySelector(s);
-      q('#fs-st').textContent = `🐟 ${forO} pour Orange · ${pts} pts`; q('#fs-t').textContent = `⏱ ${Math.max(0, Math.ceil(FISH_MS / 1000 - t))} s`;
+      q('#fs-st').textContent = `Niv. ${LV} · 🐟 ${forO}/${GOAL} pour Orange · ${pts} pts`; q('#fs-t').textContent = `⏱ ${Math.max(0, Math.ceil(FISH_MS / 1000 - t))} s`;
       const bg = big(); q('#fs-reel').classList.toggle('pulse', !!reel || !!(bg && bg.by !== me));
       if (bg && bg.by !== me && !reel) say(`🐋 ${api.them} a ferré la carpe géante ! Viens mouliner aussi, vite !`);
     };
@@ -1213,7 +1222,7 @@ export const fishing = {
           else if (now - reel.at > BIG_MS) { api.setPath(`bite/${f.id}`, null); reel = null; say('La carpe s’est échappée… il fallait tirer à deux !'); }
           return;
         }
-        reel.p -= 22 * 0.05;
+        reel.p -= DECAY * 0.05;
         if (reel.p >= 100) { land(f); reel = null; }
         else if (reel.p < -10 || now - reel.at > 6000) { api.setPath(`bite/${f.id}`, null); reel = null; say('Il s’est décroché… 😿'); }
         return;
@@ -1221,7 +1230,7 @@ export const fishing = {
       for (const f of fish) {
         if (caughtBy(f.id) || biteOf(f.id)) continue;
         const p = posOf(f, t); if (!p) continue;
-        if (Math.hypot(p[0] - hook.x, p[1] - hook.y) < (f.k === 'big' ? 30 : 20)) {
+        if (Math.hypot(p[0] - hook.x, p[1] - hook.y) < (f.k === 'big' ? 30 : BITE_R)) {
           api.setPath(`bite/${f.id}`, { by: me, seen: Date.now() }); reel = { id: f.id, p: 20, at: now }; taps = 0;
           say(f.k === 'big' ? `🐋 La carpe géante ! Appelle ${api.them} pour tirer à deux !` : 'Ça mord ! Mouline vite !'); navigator.vibrate?.(60);
           break;
@@ -1233,7 +1242,7 @@ export const fishing = {
       const G = api.g;
       if (el() * 1000 > FISH_MS + (api.host ? 300 : 7000)) {
         const got = Object.values(G.caught || {}), forO = got.reduce((a, c) => a + (FISH_KINDS[c.k]?.f || 0), 0), big = got.filter((c) => c.k === 'big').length, glob = got.filter((c) => c.k === 'g').length;
-        const goal = api.solo ? 15 : 8; api.end({ win: forO >= goal, pantry: forO ? { fish: Math.min(8, forO) } : null, text: `${forO} poisson${forO > 1 ? 's' : ''} pour Orange${big ? ` dont ${big} carpe${big > 1 ? 's' : ''} géante${big > 1 ? 's' : ''} 🐋` : ''}${glob ? ` · ${glob} poisson-globe rejeté 🐡` : ''} ${forO >= goal ? '🎉 Orange va se régaler !' : `(objectif : ${goal})`}${forO ? ` · ${Math.min(8, forO)} poissons au garde-manger` : ''}` });
+        const goal = GOAL; api.end({ win: forO >= goal, pantry: forO ? { fish: Math.min(8, forO) } : null, text: `${forO} poisson${forO > 1 ? 's' : ''} pour Orange${big ? ` dont ${big} carpe${big > 1 ? 's' : ''} géante${big > 1 ? 's' : ''} 🐋` : ''}${glob ? ` · ${glob} poisson-globe rejeté 🐡` : ''} ${forO >= goal ? '🎉 Orange va se régaler !' : `(objectif : ${goal})`}${forO ? ` · ${Math.min(8, forO)} poissons au garde-manger` : ''}` });
       }
     });
   },

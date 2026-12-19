@@ -240,17 +240,30 @@ function archPlay(api, ai) {
 }
 
 // ================= FOOT DE TABLE (pions à pichenette) =================
-const FW = 360, FH = 560, FGW = 118, DR = 24, BR = 13, F_WIN = 3;
+const FW = 360, FH = 560, FGW0 = 118, DR = 24, BR = 13;
+// Niveaux du foot : plots, trampolines (rebond fort), boue (ça freine), buts plus petits, plus de buts à marquer
+let FL = { gw: FGW0, posts: [], springs: [], mud: [], win: 3 };
+function footLayout(seed, lvl) {
+  const r = rng(seed), L = { gw: Math.round(Math.max(80, FGW0 - Math.max(0, lvl - 2) * 5)), posts: [], springs: [], mud: [], win: lvl >= 9 ? 5 : lvl >= 5 ? 4 : 3 };
+  const FORM = [[180, 470], [96, 395], [264, 395], [180, 90], [96, 165], [264, 165], [180, 280]];
+  const ok = (o) => o.k === 'mud' || [o.v, o.m].every(([x, y, rr]) => FORM.every(([fx, fy]) => Math.hypot(fx - x, fy - y) > rr + 42) && [...L.posts, ...L.springs].every(([px, py, pr]) => Math.hypot(px - x, py - y) > pr + rr + 30));
+  const side = (fn, n) => { for (let i = 0; i < n; i++) { let o = fn(), t = 0; while (!ok(o) && t++ < 30) o = fn(); if (ok(o)) { L[o.k].push(o.v); L[o.k].push(o.m); } } };
+  const np = lvl < 2 ? 0 : Math.min(2, Math.floor(lvl / 3) + 1);
+  side(() => { const x = Math.round(70 + r() * 220), y = Math.round(FH / 2 + 60 + r() * 140), rr = Math.round(11 + r() * 7); return { k: 'posts', v: [x, y, rr], m: [FW - x, FH - y, rr] }; }, np);
+  if (lvl >= 4) side(() => { const x = Math.round(60 + r() * 240), y = Math.round(FH / 2 + 30 + r() * 80); return { k: 'springs', v: [x, y, 16], m: [FW - x, FH - y, 16] }; }, Math.min(1, Math.floor((lvl - 2) / 2)));
+  if (lvl >= 3) side(() => { const x = Math.round(30 + r() * 200), y = Math.round(FH / 2 + 50 + r() * 120), w = Math.round(70 + r() * 60), h = Math.round(40 + r() * 40); return { k: 'mud', v: [x, y, x + w, y + h], m: [FW - x - w, FH - y - h, FW - x, FH - y] }; }, Math.min(1, Math.floor((lvl - 1) / 2)));
+  return L;
+}
 const formation = () => [[180, 470], [96, 395], [264, 395], [180, 90], [96, 165], [264, 165], [180, 280]]; // 0-2 : pions de a, 3-5 : pions de b, 6 : ballon
 export const foot = {
-  id: 'foot', emoji: '⚽', name: 'Le foot de table', desc: 'Chacun son tour : tire en arrière un de tes 3 pions et lâche pour taper le ballon dans le but de l’autre. Premier à 3 buts !',
+  id: 'foot', levels: true, emoji: '⚽', name: 'Le foot de table', desc: 'Chacun son tour : tire en arrière un de tes 3 pions et lâche pour taper le ballon dans le but de l’autre. Le premier à 3 buts gagne. À chaque niveau, de nouveaux obstacles : plots, trampolines, boue, buts plus petits…',
   chat: ['⚽ BUT !', '😮 Quel tir', '🧱 Défense !', '😘 Bisou', '😤 Revanche', '👍'],
-  init: (seed, count) => ({ seed, lvl: Math.min(6, (count || 0) + 1), first: count % 2 ? 'b' : 'a' }),
+  init: (seed, count) => { const lvl = (count || 0) + 1; return { seed, lvl, lay: JSON.stringify(footLayout(seed, lvl)), first: count % 2 ? 'b' : 'a' }; },
   run(api) { footPlay(api, false); }, soloBot(api) { footPlay(api, true); },
 };
 function fSim(P, steps = 1) { // P : [{x,y,vx,vy,r,m}] ; renvoie 'a'/'b' si but
   for (let s = 0; s < steps; s++) {
-    for (const p of P) { p.x += p.vx / 120; p.y += p.vy / 120; const f = p.r === BR ? 0.9915 : 0.987; p.vx *= f; p.vy *= f; if (p.vx * p.vx + p.vy * p.vy < 36) { p.vx = 0; p.vy = 0; } }
+    for (const p of P) { p.x += p.vx / 120; p.y += p.vy / 120; let f = p.r === BR ? 0.9915 : 0.987; if (FL.mud.length && FL.mud.some(([x1, y1, x2, y2]) => p.x > x1 && p.x < x2 && p.y > y1 && p.y < y2)) f *= 0.975; p.vx *= f; p.vy *= f; if (p.vx * p.vx + p.vy * p.vy < 36) { p.vx = 0; p.vy = 0; } }
     for (let i = 0; i < P.length; i++) for (let j = i + 1; j < P.length; j++) {
       const A = P[i], B = P[j], dx = B.x - A.x, dy = B.y - A.y, R = A.r + B.r, d2 = dx * dx + dy * dy;
       if (d2 >= R * R || d2 === 0) continue;
@@ -260,9 +273,14 @@ function fSim(P, steps = 1) { // P : [{x,y,vx,vy,r,m}] ; renvoie 'a'/'b' si but
       const jj = (-(1 + 0.9) * rv) / (1 / A.m + 1 / B.m);
       A.vx -= (jj / A.m) * nx; A.vy -= (jj / A.m) * ny; B.vx += (jj / B.m) * nx; B.vy += (jj / B.m) * ny;
     }
+    for (const p of P) for (const [list, k] of [[FL.posts, 0.9], [FL.springs, 1.5]]) for (const [ox, oy, orr] of list) {
+      const dx = p.x - ox, dy = p.y - oy, d = Math.hypot(dx, dy), R = p.r + orr; if (d >= R || d === 0) continue;
+      const nx = dx / d, ny = dy / d; p.x = ox + nx * R; p.y = oy + ny * R; const vn = p.vx * nx + p.vy * ny;
+      if (vn < 0) { p.vx -= (1 + k) * vn * nx; p.vy -= (1 + k) * vn * ny; const sp = Math.hypot(p.vx, p.vy); if (sp > 1600) { p.vx *= 1600 / sp; p.vy *= 1600 / sp; } }
+    }
     for (const p of P) {
       if (p.x < p.r) { p.x = p.r; p.vx = Math.abs(p.vx) * 0.85; } if (p.x > FW - p.r) { p.x = FW - p.r; p.vx = -Math.abs(p.vx) * 0.85; }
-      const mouth = Math.abs(p.x - FW / 2) < FGW / 2 - p.r * 0.3;
+      const mouth = Math.abs(p.x - FW / 2) < FL.gw / 2 - p.r * 0.3;
       if (p.y < p.r && !(mouth && p.r === BR)) { p.y = p.r; p.vy = Math.abs(p.vy) * 0.85; }
       if (p.y > FH - p.r && !(mouth && p.r === BR)) { p.y = FH - p.r; p.vy = -Math.abs(p.vy) * 0.85; }
       if (p.r === BR && p.y < -BR) return 'a';
@@ -273,6 +291,7 @@ function fSim(P, steps = 1) { // P : [{x,y,vx,vy,r,m}] ; renvoie 'a'/'b' si but
 }
 const fMoving = (P) => P.some((p) => p.vx || p.vy);
 function footPlay(api, ai) {
+  FL = api.g.lay ? JSON.parse(api.g.lay) : { gw: FGW0, posts: [], springs: [], mud: [], win: 3 };
   const me = api.role, o = oth(me), flip = me === 'b';
   const mk = (pos) => pos.map(([x, y], i) => ({ x, y, vx: 0, vy: 0, r: i === 6 ? BR : DR, m: i === 6 ? 1 : 2.2 }));
   let P = mk(formation()), turn = api.g.first || 'a', score = { a: 0, b: 0 }, over = false, sim = null, pendingRes = {}, drag = null, flash = null, steps = 0;
@@ -291,13 +310,14 @@ function footPlay(api, ai) {
   const hud = () => {
     if (ai || !api.root.querySelector('#pl-turn')) return;
     api.root.querySelector('#pl-m').textContent = score[me]; api.root.querySelector('#pl-t').textContent = score[o];
-    api.root.querySelector('#pl-turn').innerHTML = over ? 'Fin !' : turn === me ? '<b class="pl-you">À toi de tirer !</b>' : turn ? `Au tour de ${esc(api.them)}…` : '⚽…';
+    api.root.querySelector('#pl-turn').innerHTML = over ? 'Fin !' : turn === me ? '<b class="pl-you">À toi de tirer !</b>' : turn ? `Au tour de ${esc(api.them)}…` : '⚽…'
+    api.root.querySelector('#pl-turn').innerHTML = `<small>Niveau ${api.g.lvl || 1} · ${FL.win} buts</small><br>` + api.root.querySelector('#pl-turn').innerHTML;
   };
   const applyRes = (n, r) => {
     P.forEach((p, k) => { p.x = r.pos[k * 2]; p.y = r.pos[k * 2 + 1]; p.vx = 0; p.vy = 0; });
     if (r.goal) { score[r.goal]++; say(r.goal === me ? 'BUT ! 🎉' : `But de ${api.them} 😼`); navigator.vibrate?.([40, 30, 40]); }
     turn = r.next; sim = null;
-    if (score.a >= F_WIN || score.b >= F_WIN) { over = true; const w = score.a >= F_WIN ? 'a' : 'b'; setTimeout(() => finish(api, w, `${score.a} – ${score.b}`), 1500); }
+    if (score.a >= FL.win || score.b >= FL.win) { over = true; const w = score.a >= FL.win ? 'a' : 'b'; setTimeout(() => finish(api, w, `${score.a} – ${score.b}`), 1500); }
     hud();
   };
   let resDone = 0;
@@ -321,7 +341,7 @@ function footPlay(api, ai) {
     if (g) sim.goal = g;
     if (g || !fMoving(P) || performance.now() - sim.t > 9000) {
       sim.done = true; sim.doneAt = performance.now();
-      const bl = P[6]; if (!g && Math.abs(bl.x - FW / 2) < FGW / 2) { if (bl.y < BR) sim.goal = 'a'; else if (bl.y > FH - BR) sim.goal = 'b'; } // arrêté sur la ligne : il est dedans
+      const bl = P[6]; if (!g && Math.abs(bl.x - FW / 2) < FL.gw / 2) { if (bl.y < BR) sim.goal = 'a'; else if (bl.y > FH - BR) sim.goal = 'b'; } // arrêté sur la ligne : il est dedans
       if (sim.by === me) { // c'est moi qui ai tiré : je donne le résultat officiel
         const goal = sim.goal, pos = goal ? formation().flat() : P.flatMap((p) => [Math.round(p.x * 10) / 10, Math.round(p.y * 10) / 10]);
         api.setPath(`res/${sim.n}`, { pos, goal: goal || null, next: goal ? oth(goal) : oth(me) });
@@ -374,7 +394,10 @@ function footPlay(api, ai) {
       for (let k2 = 0; k2 < 7; k2++) if (k2 % 2) { c.fillStyle = 'rgba(255,255,255,.12)'; c.fillRect(6, 6 + k2 * (FH - 12) / 7, FW - 12, (FH - 12) / 7); }
       c.strokeStyle = 'rgba(255,255,255,.9)'; c.lineWidth = 3; c.beginPath(); c.moveTo(6, FH / 2); c.lineTo(FW - 6, FH / 2); c.stroke(); c.beginPath(); c.arc(FW / 2, FH / 2, 50, 0, 7); c.stroke();
       for (const y of [0, FH]) { c.strokeRect(FW / 2 - 90, y === 0 ? 6 : FH - 76, 180, 70); }
-      for (const [y, col] of [[0, THEM], [FH, ME]]) { c.fillStyle = col; c.strokeStyle = INK; c.lineWidth = 3; c.fillRect(FW / 2 - FGW / 2, y === 0 ? 0 : FH - 8, FGW, 8); c.strokeRect(FW / 2 - FGW / 2, y === 0 ? 0 : FH - 8, FGW, 8); }
+      for (const [y, col] of [[0, THEM], [FH, ME]]) { c.fillStyle = col; c.strokeStyle = INK; c.lineWidth = 3; c.fillRect(FW / 2 - FL.gw / 2, y === 0 ? 0 : FH - 8, FL.gw, 8); c.strokeRect(FW / 2 - FL.gw / 2, y === 0 ? 0 : FH - 8, FL.gw, 8); }
+      for (const [x1, y1, x2, y2] of FL.mud) { const [a1, b1] = toScr(x1, y1), [a2, b2] = toScr(x2, y2); c.fillStyle = '#a7774f'; c.globalAlpha = 0.75; c.beginPath(); c.roundRect(Math.min(a1, a2), Math.min(b1, b2), Math.abs(a2 - a1), Math.abs(b2 - b1), 14); c.fill(); c.globalAlpha = 1; c.fillStyle = '#8a5e3b'; for (let q = 0; q < 6; q++) { c.beginPath(); c.arc(Math.min(a1, a2) + ((q * 37) % Math.abs(a2 - a1)), Math.min(b1, b2) + ((q * 23) % Math.abs(b2 - b1)), 3, 0, 7); c.fill(); } }
+      for (const [x0, y0, rr] of FL.posts) { const [x, y] = toScr(x0, y0); c.fillStyle = '#ffb15c'; c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.arc(x, y, rr, 0, 7); c.fill(); c.stroke(); }
+      for (const [x0, y0, rr] of FL.springs) { const [x, y] = toScr(x0, y0); c.fillStyle = '#b8a4ff'; c.strokeStyle = INK; c.lineWidth = 3; c.beginPath(); c.arc(x, y, rr, 0, 7); c.fill(); c.stroke(); c.beginPath(); c.arc(x, y, rr * 0.55, 0, 7); c.stroke(); }
       // pions + ballon
       P.forEach((p, i) => {
         const [x, y] = toScr(p.x, p.y);

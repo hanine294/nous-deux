@@ -19,6 +19,74 @@ const COURSE = [
   { n: 'Les deux moulins', out: rect(90, 40, 270, 520), walls: [[[90, 360], [118, 360]], [[242, 360], [270, 360]], [[90, 200], [118, 200]], [[242, 200], [270, 200]]], mill: [[180, 360, 62, 1.9], [180, 200, 62, -2.3]], slope: [[90, 60, 270, 150, 0, 60]], tee: [180, 490], hole: [180, 85], par: 4 },
   { n: 'L’entonnoir', out: [[40, 40], [320, 40], [320, 330], [210, 440], [210, 520], [150, 520], [150, 440], [40, 330]], bump: [[110, 150, 18], [250, 150, 18]], sand: [[150, 60, 210, 110]], water: [[150, 250, 210, 300]], mill: [[180, 380, 30, 2.6]], tee: [180, 490], hole: [180, 80], par: 4 },
 ];
+// ---------- PARCOURS CRÉÉS À L'INFINI ----------
+// Un trou est fabriqué à partir d'une graine et d'une difficulté d ; on vérifie qu'Orange arrive à le finir.
+function rng(seed) { let x = (seed >>> 0) || 1; return () => ((x = (x * 1664525 + 1013904223) >>> 0) / 4294967296); }
+const R1 = (v) => Math.round(v);
+const NAMES = ['Le petit pont', 'La colline', 'Les cailloux', 'Le serpent', 'La forêt', 'Le labyrinthe', 'Les tourbillons', 'Le marais', 'La cascade', 'Le château', 'Le grand huit', 'Les dunes', 'Le volcan', 'L’île', 'La piste d’Orange', 'Les champignons géants', 'Le jardin secret', 'La tempête'];
+function shapeOf(r, d) {
+  const kinds = ['rect', 'L', 'zig', 'funnel', 'S', 'U'].slice(0, 2 + Math.min(4, Math.floor(d / 2)));
+  const k = kinds[Math.floor(r() * kinds.length)], w = Math.max(110, 200 - d * 9 + r() * 30);
+  const flip = r() < 0.5, fx = (x) => (flip ? W - x : x);
+  const mk = (pts) => pts.map(([x, y]) => [R1(fx(x)), R1(y)]);
+  if (k === 'rect') { const x1 = 180 - w / 2, x2 = 180 + w / 2; return { k, out: mk(rect(x1, 40, x2, 520)), tee: [fx(180), 480], hole: [fx(180 + (r() - 0.5) * (w - 60)), 85], walls: [] }; }
+  if (k === 'L') { const cw = Math.max(90, w * 0.7); return { k, out: mk([[50, 40], [310, 40], [310, 40 + cw], [50 + cw, 40 + cw], [50 + cw, 520], [50, 520]]), tee: [fx(50 + cw / 2), 480], hole: [fx(270), 40 + cw / 2], walls: [] }; }
+  if (k === 'zig') { const n = 1 + Math.min(3, Math.floor(d / 4)), out = rect(50, 40, 310, 520), walls = [], gap = Math.max(70, 120 - d * 3);
+    for (let i = 0; i < n; i++) { const y = 520 - ((i + 1) * 480) / (n + 1), left = i % 2 === 0; walls.push(left ? [[50, y], [310 - gap, y]] : [[50 + gap, y], [310, y]]); }
+    return { k, out: mk(out), tee: [fx(n % 2 ? 280 : 80), 485], hole: [fx(n % 2 ? 80 : 280), 80], walls: walls.map((w2) => mk(w2)), lanes: n }; }
+  if (k === 'funnel') { const nw = Math.max(70, 120 - d * 3); return { k, out: mk([[40, 40], [320, 40], [320, 300], [180 + nw / 2, 380], [180 + nw / 2, 520], [180 - nw / 2, 520], [180 - nw / 2, 380], [40, 300]]), tee: [fx(180), 490], hole: [fx(60 + r() * 240), 80], walls: [] }; }
+  if (k === 'S') { const cw = Math.max(90, w * 0.6); return { k, out: mk([[40, 520], [40 + cw, 520], [40 + cw, 330 + cw / 2], [320, 330 + cw / 2], [320, 40], [320 - cw, 40], [320 - cw, 230 - cw / 2], [40, 230 - cw / 2]]), tee: [fx(40 + cw / 2), 490], hole: [fx(320 - cw / 2), 75], walls: [[[40 + cw, 330 + cw / 2], [40 + cw, 330 + cw / 2]]].slice(0, 0) }; }
+  // U : on monte à gauche, on redescend à droite
+  const cw = Math.max(90, w * 0.55); return { k, out: mk([[40, 40], [320, 40], [320, 520], [320 - cw, 520], [320 - cw, 40 + cw], [40 + cw, 40 + cw], [40 + cw, 520], [40, 520]]), tee: [fx(40 + cw / 2), 490], hole: [fx(320 - cw / 2), 480], walls: [] };
+}
+// point dans le polygone ?
+function inPoly(x, y, poly) { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; }
+function genHole(seed, d) {
+  const r = rng(seed), sh = shapeOf(r, d), h = { n: NAMES[seed % NAMES.length], out: sh.out, tee: sh.tee.map(R1), hole: sh.hole.map(R1), walls: sh.walls || [], bump: [], sand: [], water: [], slope: [], mill: [], gen: 1 };
+  const free = (x, y, m = 40) => inPoly(x, y, h.out) && Math.hypot(x - h.tee[0], y - h.tee[1]) > m + 15 && Math.hypot(x - h.hole[0], y - h.hole[1]) > m && [[0, 0], [m * 0.6, 0], [-m * 0.6, 0], [0, m * 0.6], [0, -m * 0.6]].every(([a, b]) => inPoly(x + a, y + b, h.out));
+  const spot = (m) => { for (let t = 0; t < 40; t++) { const x = 50 + r() * 260, y = 60 + r() * 420; if (free(x, y, m)) return [R1(x), R1(y)]; } return null; };
+  const n = Math.min(9, 1 + Math.floor(d * 0.8));
+  const pool = ['bump', 'bump', 'sand'];
+  if (d >= 2) pool.push('slope', 'sand'); if (d >= 3) pool.push('water', 'bump'); if (d >= 4) pool.push('mill', 'water'); if (d >= 6) pool.push('mill', 'slope', 'water');
+  for (let i = 0; i < n; i++) {
+    const k = pool[Math.floor(r() * pool.length)];
+    if (k === 'bump') { const p = spot(34); if (p) h.bump.push([p[0], p[1], R1(13 + r() * 10)]); }
+    if (k === 'sand') { const p = spot(45); if (p) { const ww = 50 + r() * 50, hh = 30 + r() * 30; h.sand.push([R1(p[0] - ww / 2), R1(p[1] - hh / 2), R1(p[0] + ww / 2), R1(p[1] + hh / 2)]); } }
+    if (k === 'water') { const p = spot(50); if (p) { const ww = 40 + r() * Math.min(70, 30 + d * 6), hh = 26 + r() * 30; h.water.push([R1(p[0] - ww / 2), R1(p[1] - hh / 2), R1(p[0] + ww / 2), R1(p[1] + hh / 2)]); } }
+    if (k === 'slope') { const p = spot(55); if (p) { const ww = 80 + r() * 80, hh = 60 + r() * 60, a = r() * Math.PI * 2, f = 40 + Math.min(70, d * 7); h.slope.push([R1(p[0] - ww / 2), R1(p[1] - hh / 2), R1(p[0] + ww / 2), R1(p[1] + hh / 2), R1(Math.cos(a) * f), R1(Math.sin(a) * f)]); } }
+    if (k === 'mill') { const p = spot(55); if (p) h.mill.push([p[0], p[1], R1(28 + r() * 22), Math.round((1.4 + r() * (1 + d * 0.12)) * (r() < 0.5 ? -1 : 1) * 100) / 100]); }
+  }
+  return h;
+}
+// Orange essaie le trou : si elle le finit en peu de coups, il est gardé ; le par vient de là
+function solveHole(h, seed) {
+  const r = rng(seed ^ 0x5bd1e995);
+  let x = h.tee[0], y = h.tee[1];
+  for (let k = 1; k <= 7; k++) {
+    const base = Math.atan2(h.hole[1] - y, h.hole[0] - x); let best = null;
+    for (let i = 0; i < 46; i++) {
+      const a = i < 16 ? base + (r() - 0.5) * 0.6 : r() * Math.PI * 2, pw = 140 + r() * 620;
+      const s = simShot(h, x, y, a, pw, 0);
+      if (s.in) return k;
+      const dd = Math.hypot(s.x - h.hole[0], s.y - h.hole[1]) + (s.water ? 999 : 0) - (s.water ? 0 : Math.hypot(x - h.hole[0], y - h.hole[1]) * 0);
+      if (!best || dd < best.d) best = { d: dd, x: s.x, y: s.y };
+    }
+    if (best.d >= 999) return 0; x = best.x; y = best.y;
+  }
+  return 0;
+}
+export function makeCourse(seed, lvl) {
+  const r = rng(seed), n = Math.min(9, 6 + Math.floor((lvl - 1) / 3)), out = [];
+  for (let i = 0; i < n; i++) {
+    if (lvl <= 2 && i < 3 && r() < 0.6) { out.push(Math.min(COURSE.length - 1, i + lvl - 1)); continue; }
+    const d = Math.max(1, lvl * 0.7 + i * 0.45);
+    let ok = null;
+    for (let t = 0; t < 10 && !ok; t++) { const sd = Math.floor(r() * 1e9 / NAMES.length) * NAMES.length + ((Math.floor(seed / 7) + i * 5) % NAMES.length), h = genHole(sd, d), k = solveHole(h, sd); if (k && k <= 6) { h.par = Math.max(2, Math.min(5, k + (d > 6 ? 0 : 1))); ok = h; } }
+    out.push(ok || Math.min(COURSE.length - 1, 2 + (i % (COURSE.length - 2))));
+  }
+  return out;
+}
+const holeOf = (spec, list) => (typeof spec === 'number' ? COURSE[spec] : spec);
 function segsOf(h) {
   const s = [], o = h.out; for (let i = 0; i < o.length; i++) s.push([o[i], o[(i + 1) % o.length]]);
   return s.concat(h.walls || []);
@@ -35,7 +103,7 @@ function collideSeg(b, a, c, rest = 0.78) {
 }
 // Simulation d'un tir : renvoie le chemin (pour l'animation) et l'arrivée
 export function simShot(hi, x, y, ang, pow, ph) {
-  const h = COURSE[hi], segs = segsOf(h), b = { x, y, vx: Math.cos(ang) * pow, vy: Math.sin(ang) * pow };
+  const h = typeof hi === 'number' ? COURSE[hi] : hi, segs = segsOf(h), b = { x, y, vx: Math.cos(ang) * pow, vy: Math.sin(ang) * pow };
   const path = [[x, y]]; let t = ph || 0, water = false, sunk = false;
   for (let step = 0; step < 120 * 14; step++) {
     t += DT;
@@ -58,19 +126,19 @@ export function simShot(hi, x, y, ang, pow, ph) {
 }
 
 export const golf = {
-  id: 'golf', emoji: '⛳', name: 'Le mini-golf d’Orange',
-  desc: 'Chacun son tour sur le même parcours : moulins, bumpers, sable, mare… 6 trous de plus en plus durs. Le moins de coups gagne !',
+  id: 'golf', levels: true, emoji: '⛳', name: 'Le mini-golf d’Orange',
+  desc: 'Chacun son tour sur le même parcours : moulins, bumpers, sable, mare… des parcours nouveaux à chaque partie, de plus en plus durs à chaque niveau. Le moins de coups gagne !',
   chat: ['⛳ Joli coup', '😱 Dans l’eau !', '😏 Trop facile', '😘 Bisou', '⏳ À toi', '👍'],
-  init: (seed, count) => { const start = Math.min(3, Math.floor((count || 0) / 2)); return { seed, lvl: Math.min(8, (count || 0) + 1), first: count % 2 ? 'b' : 'a', holes: Array.from({ length: HOLES }, (_, i) => Math.min(COURSE.length - 1, start + i)) }; },
+  init: (seed, count) => { const lvl = (count || 0) + 1, holes = makeCourse(seed, lvl); return { seed, lvl, first: count % 2 ? 'b' : 'a', course: JSON.stringify(holes) }; },
   run(api) { play(api, false); },
   soloBot(api) { play(api, true); },
 };
 
 function play(api, ai) {
-  const me = api.role, o = oth(me), g0 = api.g, holes = g0.holes || [0, 1, 2, 3, 4, 5];
+  const me = api.role, o = oth(me), g0 = api.g, holes = g0.course ? JSON.parse(g0.course) : g0.holes || [0, 1, 2, 3, 4, 5], HO = (i) => holeOf(holes[i]);
   // état rejoué
   let hole = 0, balls = null, turn = g0.first || 'a', strokes = [], over = false, done = 0, anim = null, msg = '', msgT = 0, aim = null, busy = false;
-  const startHole = (i, first) => { hole = i; const t = COURSE[holes[i]].tee; balls = { a: { x: t[0] - 9, y: t[1], in: false, s: 0 }, b: { x: t[0] + 9, y: t[1], in: false, s: 0 } }; turn = first; };
+  const startHole = (i, first) => { hole = i; const t = HO(i).tee; balls = { a: { x: t[0] - 9, y: t[1], in: false, s: 0 }, b: { x: t[0] + 9, y: t[1], in: false, s: 0 } }; turn = first; };
   startHole(0, g0.first || 'a');
   const total = (r) => strokes.reduce((a, h) => a + (h?.[r] || 0), 0);
   const apply = (m, n) => {
@@ -120,7 +188,7 @@ function play(api, ai) {
       pull();
       if (over || turn !== me || th || pendingHole || performance.now() < quietUntil) return; th = true;
       setTimeout(() => {
-        const bl = balls[me], h = COURSE[holes[hole]], base = Math.atan2(h.hole[1] - bl.y, h.hole[0] - bl.x), lv = api.g.lvl || 1;
+        const bl = balls[me], h = HO(hole), base = Math.atan2(h.hole[1] - bl.y, h.hole[0] - bl.x), lv = api.g.lvl || 1;
         let best = null;
         for (let i = 0; i < 70; i++) {
           const a = i < 20 ? base + (Math.random() - 0.5) * 0.5 : Math.random() * Math.PI * 2, p = 120 + Math.random() * 640;
@@ -143,8 +211,8 @@ function play(api, ai) {
     if (!api.root.querySelector('#pl-turn')) return;
     api.root.querySelector('#pl-m').textContent = total(me) + (balls && !strokes[hole] ? balls[me].s : 0);
     api.root.querySelector('#pl-t').textContent = total(o) + (balls && !strokes[hole] ? balls[o].s : 0);
-    const h = COURSE[holes[hole]];
-    api.root.querySelector('#pl-turn').innerHTML = over ? 'Partie finie !' : `Trou ${hole + 1}/${holes.length} · ${h.n} (par ${h.par})<br>${pendingHole ? 'Trou suivant…' : turn === me ? '<b class="pl-you">À toi de tirer !</b>' : `Au tour de ${esc(api.them)}…`}`;
+    const h = HO(hole);
+    api.root.querySelector('#pl-turn').innerHTML = over ? 'Partie finie !' : `Niveau ${api.g.lvl || 1} · Trou ${hole + 1}/${holes.length} · ${h.n} (par ${h.par})<br>${pendingHole ? 'Trou suivant…' : turn === me ? '<b class="pl-you">À toi de tirer !</b>' : `Au tour de ${esc(api.them)}…`}`;
   }
   const P = (e) => { const r = cv.getBoundingClientRect(); return [((e.clientX - r.left) / r.width) * W, ((e.clientY - r.top) / r.height) * H]; };
   cv.addEventListener('pointerdown', (e) => { if (turn !== me || over || anim || pendingHole) return; cv.setPointerCapture(e.pointerId); const p = P(e); aim = { sx: p[0], sy: p[1], x: p[0], y: p[1] }; });
@@ -155,7 +223,7 @@ function play(api, ai) {
   function frame(now) {
     if (!cv.isConnected) return;
     pull();
-    const h = COURSE[holes[hole]], t = (Date.now() / 1000) % 60;
+    const h = HO(hole), t = (Date.now() / 1000) % 60;
     c.setTransform(2, 0, 0, 2, 0, 0); c.clearRect(0, 0, W, H);
     c.fillStyle = '#cfeec0'; c.fillRect(0, 0, W, H);
     // gazon
@@ -184,7 +252,7 @@ function play(api, ai) {
     if (msgT > 0) { msgT -= 1 / 60; c.font = '900 22px ui-rounded, system-ui'; c.textAlign = 'center'; c.lineWidth = 5; c.strokeStyle = INK; c.strokeText(msg, W / 2, H / 2); c.fillStyle = '#fff'; c.fillText(msg, W / 2, H / 2); }
     requestAnimationFrame(frame);
   }
-  cv.__gf = { get balls() { return balls; }, get turn() { return turn; }, get hole() { return hole; }, get over() { return over; }, get strokes() { return strokes; }, get busy() { return !!anim || !!pendingHole; }, shoot, holes };
+  cv.__gf = { get target() { return HO(hole).hole; }, get balls() { return balls; }, get turn() { return turn; }, get hole() { return hole; }, get over() { return over; }, get strokes() { return strokes; }, get busy() { return !!anim || !!pendingHole; }, shoot, holes };
   api.onChange(pull); api.every(400, () => { pull(); hud(); });
   hud(); requestAnimationFrame(frame);
 }

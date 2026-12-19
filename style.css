@@ -799,3 +799,5 @@ button.danger { background:#ffe3e3; color:#b0002a; margin-top:6px; width:100%; }
 #ward-tabs { overflow-x:auto; }
 
 .al-row button.lock { opacity:.55; } button.mini { padding:4px 10px; font-size:13px; margin-top:4px; }
+
+.lvl-badge{display:inline-block;background:#ffd23f;border:2.5px solid #1d1420;border-radius:999px;padding:4px 14px;font-size:1.05em}

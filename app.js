@@ -1012,8 +1012,9 @@ function setupGames() {
   $('#game-close').onclick = () => (roomClose ? closeRoom() : coopOpen ? closeCoop() : liveDuel ? closeLiveDuel() : bathOpen ? closeBath() : wardOpen ? closeWardrobe() : closeGame());
 }
 function duel(id) { return couple.duels?.[id] || {}; }
-const lvOf = (id) => Math.min(10, couple.levels?.[id] || 1); // niveau du duel : monte après chaque partie terminée
-const lvUp = (id) => ({ levels: { [id]: Math.min(10, lvOf(id) + 1) } });
+const lvOf = (id) => Math.min(40, couple.levels?.[id] || 1); // niveau du duel : monte après chaque partie terminée
+const lvPlay = (id) => (['race', 'stack'].includes(id) ? lvOf(id) : Math.min(10, lvOf(id))); // les autres duels sont réglés jusqu'au niveau 10
+const lvUp = (id) => ({ levels: { [id]: Math.min(40, lvOf(id) + 1) } });
 function fmt(gm, v) { return `${v} ${gm.unit || ''}`.trim(); }
 function gameStatus(gm) {
   const d = duel(gm.id), mine = d[me.role], theirs = d[other(me.role)], them = nameOf(other(me.role));
@@ -1130,7 +1131,7 @@ function chooseScoreMode(gm) {
   root.querySelector('#dm-live').onclick = () => openLiveDuel(gm);
   root.querySelector('#dm-solo').onclick = async () => {
     const r = showGame(gm);
-    const score = await gm.play({ root: r, imgs: myImages(), lv: lvOf(gm.id) });
+    const score = await gm.play({ root: r, imgs: myImages(), lv: lvPlay(gm.id) });
     if (openId !== gm.id) return;
     closeGame(); submitScore(gm, score);
   };
@@ -1194,7 +1195,7 @@ async function openLiveDuel(gm, again = false, inv = again) {
     timers.forEach(clearInterval); liveDuel = null;
     store.liveSet(me.code, `${P}/here/${me.role}`, { tok: '', at: 0 });
     const r = showGame(gm);
-    const score = await gm.play({ root: r, imgs: myImages(), lv: lvOf(gm.id) });
+    const score = await gm.play({ root: r, imgs: myImages(), lv: lvPlay(gm.id) });
     if (openId !== gm.id) return;
     closeGame(); submitScore(gm, score);
   });
@@ -1206,7 +1207,7 @@ async function openLiveDuel(gm, again = false, inv = again) {
   if (test) {
     // Mode essai : le faux copain joue « à côté »
     root.innerHTML = '';
-    score = await gm.play({ root, imgs: imagesOf(me.role), lv: lvOf(gm.id) });
+    score = await gm.play({ root, imgs: imagesOf(me.role), lv: lvPlay(gm.id) });
     if (!alive()) return;
     root.innerHTML = `<div class="gpanel"><h3>Ton score : ${fmt(gm, score)}</h3><p class="muted">${esc(them)} joue…</p><div class="spinner"></div></div>`;
     await new Promise((r) => setTimeout(r, 1500));
@@ -1228,7 +1229,7 @@ async function openLiveDuel(gm, again = false, inv = again) {
     const rival = { name: them, get: () => { const c = L().car?.[o]; return c?.round === round ? c : null; },
       send: (st) => store.liveSet(me.code, `${carP}/${me.role}`, { ...st, round }) };
     root.innerHTML = '';
-    score = await gm.play({ root, imgs: imagesOf(me.role), lv: lvOf(gm.id), rival, seed: round });
+    score = await gm.play({ root, imgs: imagesOf(me.role), lv: lvPlay(gm.id), rival, seed: round });
     if (!alive()) return;
     store.liveSet(me.code, `${P}/res/${me.role}`, { score, round });
     root.innerHTML = `<div class="gpanel"><h3>Ton score : ${fmt(gm, score)}</h3><p class="muted rv-live">${esc(them)} roule encore…</p><div class="spinner"></div></div>`;
@@ -1250,7 +1251,7 @@ async function openLiveDuel(gm, again = false, inv = again) {
         const R = startRecording(); let sent = -1;
         const st = setInterval(() => { const f = recFrame(); if (f && (R.seq !== sent || performance.now() - R.lastAt > 200)) { sent = R.seq; store.screenSend(me.code, me.role, f); } }, 120);
         timers.push(st);
-        try { score = await gm.play({ root, imgs: imagesOf(me.role), lv: lvOf(gm.id) }); }
+        try { score = await gm.play({ root, imgs: imagesOf(me.role), lv: lvPlay(gm.id) }); }
         finally { clearInterval(st); stopRecording(); tag.remove(); }
         if (!alive()) return;
         store.liveSet(me.code, `${P}/res/${me.role}`, { score, round });
@@ -1302,7 +1303,7 @@ const soloOf = (r = me.role) => couple.solo?.[r] || {};
 const soloLeft = () => { const s = soloOf(); return SOLO_MAX - (s.day === today() ? s.earned || 0 : 0); };
 async function playSolo(gm0) {
   const r = showGame(gm0); openId = gm0.id;
-  const score = await gm0.play({ root: r, imgs: myImages(), lv: lvOf(gm0.id), solo: true });
+  const score = await gm0.play({ root: r, imgs: myImages(), lv: lvPlay(gm0.id), solo: true });
   if (openId !== gm0.id) return;
   // en solo, certains jeux se jouent autrement (la course : sans fin, score = distance) : record à part
   const gm = gm0.soloUnit ? { ...gm0, id: gm0.id + '-solo', unit: gm0.soloUnit, low: false } : gm0;
@@ -1507,7 +1508,7 @@ function openCoop(gm, inv = false) {
     if (run.status === 'play' && startedRun === run.id) { gameListeners.forEach((f) => f()); return; }
     if (!run.status || run.status === 'lobby' || stale) {
       const both = present('a') && present('b');
-      const lob = `<div class="gpanel"><h2>${gm.emoji} ${gm.name}</h2><p>${gm.desc}</p>
+      const lob = `<div class="gpanel"><h2>${gm.emoji} ${gm.name}</h2>${gm.levels ? `<p class="center"><b class="lvl-badge">Niveau ${(couple.coopPlays?.[gm.id] || 0) + 1}</b></p>` : ''}<p>${gm.desc}</p>
         ${both ? '<p class="muted">Vous êtes là tous les deux, ça commence !</p><div class="spinner"></div>'
           : `<p class="muted">${invited ? `Invitation envoyée à ${esc(them)} 💌 Ça commence dès qu’il/elle arrive.` : `Tu peux inviter ${esc(them)} pour jouer ensemble en direct, ou jouer seul(e) avec ${esc(petName())}.`}</p>
           ${invited ? '<div class="spinner"></div>' : ''}
@@ -1570,6 +1571,7 @@ function openCoop(gm, inv = false) {
     main.dataset.lob = ''; main.dataset.html = '';
     root.querySelector('#coop-chat')?.classList.add('hidden');
     const o = other(me.role), pn = petName(), count = couple.coopPlays?.[gm.id] || 0;
+    if (gm.levels) store.updateCouple(me.code, { coopPlays: { [gm.id]: count + 1 } }); // le solo fait aussi monter de niveau
     let G = { ...gm.init(Math.floor(Math.random() * 1e9), count), runId: Date.now(), solo: true }, listeners = [], ended = false, q = false;
     G = JSON.parse(JSON.stringify(G)); window.__soloG = () => G;
     const notify = () => { if (q) return; q = true; queueMicrotask(() => { q = false; if (!ended) listeners.forEach((f) => { try { f(); } catch (e) { console.warn(e); } }); }); };

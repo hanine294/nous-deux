@@ -123,7 +123,7 @@ export async function race({ root, lv = 1, rival = null, seed = null, solo = fal
   const R = seed ? seeded(seed) : Math.random, LEN = solo ? Infinity : 1500;
   const roadL = W * 0.1, roadW = W * 0.8, lanes = [roadL + roadW / 6, roadL + roadW / 2, roadL + (5 * roadW) / 6];
   let lane = 1, x = lanes[1], dist = 0, v = 0, time = 0, obs = [], road = 0, stun = 0, nitro = 0, boost = 0, skid = 0, done0 = false, nextSpawn = 40, pops = [];
-  const vmax0 = 380 + (lv - 1) * 18; let vmax = vmax0, crashed = false;
+  const vmax0 = 380 + Math.min(15, lv - 1) * 18; let vmax = vmax0, crashed = false;
   const carY = H - 130;
   const car = (cx, cy, col, tilt = 0) => { g.save(); g.translate(cx, cy); g.rotate(tilt); roundRect(g, -22, -38, 44, 76, 12, col, INK); roundRect(g, -15, -24, 30, 18, 5, '#cfe8ff', INK); roundRect(g, -15, 14, 30, 12, 4, '#cfe8ff', INK); g.fillStyle = INK; g.fillRect(-26, -26, 5, 14); g.fillRect(21, -26, 5, 14); g.fillRect(-26, 14, 5, 14); g.fillRect(21, 14, 5, 14); g.restore(); };
   const yOf = (at) => carY - (at - dist) * 10;
@@ -141,7 +141,7 @@ export async function race({ root, lv = 1, rival = null, seed = null, solo = fal
     if (!solo && fy > -40 && fy < H + 40) { for (let i = 0; i < 16; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) % 2 ? '#141014' : '#fff'; g.fillRect(roadL + (i * roadW) / 16, fy + j * 12, roadW / 16, 12); } }
     obs.forEach((o) => {
       const y = yOf(o.at); if (y < -80 || y > H + 80) return;
-      if (o.k === 'car') car(o.x, y, o.col);
+      if (o.k === 'car') { car(o.x, y, o.col); if (o.sw && Math.floor(time * 6) % 2) { g.fillStyle = '#ffb020'; g.beginPath(); g.arc(o.x + (o.sw > o.x ? 20 : -20), y - 34, 5, 0, 7); g.arc(o.x + (o.sw > o.x ? 20 : -20), y + 34, 5, 0, 7); g.fill(); } }
       else if (o.k === 'cone') { g.fillStyle = '#ff8a3d'; g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.moveTo(o.x, y - 22); g.lineTo(o.x + 14, y + 14); g.lineTo(o.x - 14, y + 14); g.closePath(); g.fill(); g.stroke(); g.fillStyle = '#fff'; g.fillRect(o.x - 8, y - 2, 16, 5); }
       else if (o.k === 'oil') { g.fillStyle = '#1d1b2b'; g.beginPath(); g.ellipse(o.x, y, 26, 14, 0.3, 0, 7); g.fill(); g.fillStyle = '#6b5fd6aa'; g.beginPath(); g.ellipse(o.x - 6, y - 3, 8, 4, 0.3, 0, 7); g.fill(); }
       else if (o.k === 'pad' && !o.used) { g.fillStyle = '#3ccf6e'; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(o.x - 18, y + 10 - i * 12); g.lineTo(o.x, y - 2 - i * 12); g.lineTo(o.x + 18, y + 10 - i * 12); g.lineTo(o.x + 18, y + 16 - i * 12); g.lineTo(o.x, y + 4 - i * 12); g.lineTo(o.x - 18, y + 16 - i * 12); g.fill(); } }
@@ -155,6 +155,7 @@ export async function race({ root, lv = 1, rival = null, seed = null, solo = fal
     if (nitro > 0) { g.fillStyle = '#7fd6ff'; for (let i = 0; i < 3; i++) { g.beginPath(); g.moveTo(x - 10 + i * 10, carY + 38); g.lineTo(x - 5 + i * 10, carY + 60 + Math.random() * 20); g.lineTo(x + i * 10, carY + 38); g.fill(); } }
     if (!(stun > 0 && Math.floor(time * 14) % 2)) car(x, carY, '#ff7aa2', skid > 0 ? Math.sin(time * 30) * 0.4 : (lanes[lane] - x) * -0.004);
     pops.forEach((p) => { g.save(); g.globalAlpha = Math.max(0, p.l); g.font = '900 20px ui-rounded, system-ui'; g.textAlign = 'center'; g.lineWidth = 5; g.strokeStyle = INK; g.fillStyle = p.c; g.strokeText(p.t, p.x, p.y); g.fillText(p.t, p.x, p.y); g.restore(); });
+    if (lv >= 5) { const z = (dist + 100) % 420; if (z > 280) { const k = Math.min(1, (z - 280) / 25, (420 - z) / 25); const fg = g.createLinearGradient(0, 0, 0, carY - 40); fg.addColorStop(0, `rgba(235,238,245,${0.97 * k})`); fg.addColorStop(0.75, `rgba(235,238,245,${0.85 * k})`); fg.addColorStop(1, 'rgba(235,238,245,0)'); g.fillStyle = fg; g.fillRect(0, 0, W, carY - 40); if (k > 0.5) { g.fillStyle = INK; g.font = '800 14px ui-rounded, system-ui'; g.textAlign = 'center'; g.fillText('🌫️ Brouillard !', W / 2, 90); } } }
     roundRect(g, 0, 0, W, 62, 0, '#ffffffe0');
     hud(g, W, solo ? `🛣️ ${Math.floor(dist)} m` : `🏁 ${Math.max(0, Math.ceil(LEN - dist))} m`, solo ? `${Math.round(v / 3)} km/h` : `${time.toFixed(1)} s · ${Math.round(v / 3)} km/h`);
     // barre de progression des deux voitures
@@ -177,9 +178,11 @@ export async function race({ root, lv = 1, rival = null, seed = null, solo = fal
     // le décor de la piste dépend seulement de la distance : pareil sur les deux téléphones
     while (dist + H / 10 >= nextSpawn && nextSpawn < LEN - 20) {
       const at = nextSpawn, free = Math.floor(R() * 3), dens = 0.45 + Math.min(solo ? 0.42 : 0.3, (lv - 1) * 0.03 + at / 6000);
-      [0, 1, 2].forEach((l) => { if (l === free) { const r = R(); if (r < 0.12) obs.push({ k: 'pad', x: lanes[l], at }); else if (r < 0.17) obs.push({ k: 'nitro', x: lanes[l], at }); return; } if (R() < dens) { const r = R(); obs.push({ k: r < 0.55 ? 'car' : r < 0.8 ? 'cone' : 'oil', x: lanes[l], at, col: ['#6aa9ff', '#ffd54d', '#7fd6c2', '#b388ff'][Math.floor(R() * 4)] }); } });
+      [0, 1, 2].forEach((l) => { if (l === free) { const r = R(); if (r < 0.12) obs.push({ k: 'pad', x: lanes[l], at }); else if (r < 0.17) obs.push({ k: 'nitro', x: lanes[l], at }); return; } if (R() < dens) { const r = R(), sw = lv >= 3 && r < 0.55 && R() < Math.min(0.55, (lv - 2) * 0.08); obs.push({ k: r < 0.55 ? 'car' : r < 0.8 ? 'cone' : 'oil', x: lanes[l], at, sw: sw ? lanes[free] : 0, col: ['#6aa9ff', '#ffd54d', '#7fd6c2', '#b388ff'][Math.floor(R() * 4)] }); } });
       nextSpawn += 26 + R() * 14 - Math.min(8, lv);
     }
+    // niveau 3+ : des voitures changent de voie au dernier moment (clignotant !) ; elles libèrent leur voie
+    for (const o of obs) if (o.sw && dist > o.at - 32) o.x += (o.sw - o.x) * Math.min(1, dt * 5);
     obs = obs.filter((o) => yOf(o.at) < H + 100);
     for (const o of obs) {
       if (o.used || Math.abs(o.x - x) > 34 || Math.abs(yOf(o.at) - carY) > (o.k === 'car' ? 66 : 40)) continue;
@@ -675,7 +678,8 @@ export async function whack({ root, imgs, lv = 1 }) {
 export async function stack({ root, lv = 1 }) {
   const { cv, g, W, H } = stage(root);
   const lh = 28, FL = [['#ffb3c8', 'fraise'], ['#fff1c4', 'vanille'], ['#8b5a3c', 'chocolat'], ['#c9b8ff', 'myrtille'], ['#b8f0e0', 'menthe']];
-  let layers = [{ x: W / 2 - 95, w: 190 }], cur = null, speed = 150 + (lv - 1) * 22, over = false, cam = 0, fall = [], perfect = 0, pts = 0, pop = null, tapLock = false;
+  const BW = 190 - Math.min(60, Math.max(0, lv - 2) * 5), PERF = Math.max(3, 5 - Math.max(0, lv - 4) * 0.25);
+  let layers = [{ x: W / 2 - BW / 2, w: BW }], cur = null, speed = 150 + Math.min(16, lv - 1) * 18, over = false, cam = 0, fall = [], perfect = 0, pts = 0, pop = null, tapLock = false;
   const baseY = H - 70, yOf = (i) => baseY - i * lh + cam;
   const spawn = () => { const w = layers.at(-1).w, left = Math.random() < 0.5; cur = { x: left ? -w * 0.5 : W - w * 0.5, w, dir: left ? 1 : -1, t: 0 }; };
   spawn();
@@ -691,7 +695,9 @@ export async function stack({ root, lv = 1 }) {
       g.fillStyle = '#ffffffaa'; g.fillRect(l.x + 6, y + 6, Math.max(0, l.w - 12), 4); // glaçage
       if (i && i % 5 === 0) { g.fillStyle = '#ff7aa2'; g.fillRect(l.x + l.w / 2 - 3, y - 16, 6, 16); g.fillStyle = '#ffb020'; g.beginPath(); g.ellipse(l.x + l.w / 2, y - 21, 4, 7, 0, 0, 7); g.fill(); }
     });
-    if (!over && cur) { const wob = n >= 10 ? Math.sin(performance.now() / 90) * Math.min(4, (n - 9) * 0.6) : 0; roundRect(g, cur.x + wob, yOf(layers.length), cur.w, lh, 6, (layers.length) % 5 === 0 ? '#ffd54d' : FL[layers.length % FL.length][0], INK); }
+    const hide = lv >= 7 && layers.length % 6 === 0 && cur && Math.floor(cur.t * 2.2) % 2 === 1;
+    if (!over && cur && hide) emoji(g, '🐾', cur.x + cur.w / 2, yOf(layers.length) + lh / 2, 34);
+    if (!over && cur && !hide) { const wob = n >= 10 ? Math.sin(performance.now() / 90) * Math.min(4, (n - 9) * 0.6) : 0; roundRect(g, cur.x + wob, yOf(layers.length), cur.w, lh, 6, (layers.length) % 5 === 0 ? '#ffd54d' : FL[layers.length % FL.length][0], INK); }
     fall.forEach((f) => roundRect(g, f.x, f.y, f.w, lh, 6, '#ddd', INK));
     if (n > 0) emoji(g, '🍒', layers.at(-1).x + layers.at(-1).w / 2, yOf(n) - 12, 24);
     if (pop && pop.t > 0) { g.globalAlpha = Math.min(1, pop.t * 2); g.fillStyle = '#ff4f8b'; g.font = '900 24px system-ui'; g.textAlign = 'center'; g.fillText(pop.s, W / 2, 110 - (1 - pop.t) * 20); g.globalAlpha = 1; }
@@ -703,9 +709,9 @@ export async function stack({ root, lv = 1 }) {
     tapLock = true; setTimeout(() => (tapLock = false), 120);
     const prev = layers.at(-1), n = layers.length;
     const wob = n - 1 >= 10 ? Math.sin(performance.now() / 90) * Math.min(4, (n - 10) * 0.6) : 0, cx = cur.x + wob;
-    if (Math.abs(cx - prev.x) <= 5) {
+    if (Math.abs(cx - prev.x) <= PERF) {
       // pose parfaite : pile au-dessus, et l'étage regagne un peu de largeur
-      perfect++; const w = Math.min(190, prev.w + (perfect >= 3 ? 10 : 4));
+      perfect++; const w = Math.min(BW, prev.w + (perfect >= 3 ? 10 : 4));
       layers.push({ x: prev.x - (w - prev.w) / 2, w }); pts += 3 + Math.min(5, perfect); pop = { s: perfect >= 3 ? `Parfait ×${perfect} ✨` : 'Parfait !', t: 1 };
       navigator.vibrate?.(20);
     } else {
@@ -723,7 +729,7 @@ export async function stack({ root, lv = 1 }) {
     if (!over && cur) {
       cur.t += dt;
       // plus haut : la vitesse change en cours de route
-      const v = layers.length > 8 ? speed * (1 + 0.35 * Math.sin(cur.t * 3.1)) : speed;
+      const v = layers.length > Math.max(2, 8 - Math.max(0, lv - 3)) ? speed * (1 + Math.min(0.5, 0.3 + lv * 0.01) * Math.sin(cur.t * 3.1)) : speed;
       cur.x += cur.dir * v * dt; if (cur.dir < 0 && cur.x < -cur.w * 0.6) cur.dir = 1; if (cur.dir > 0 && cur.x + cur.w > W + cur.w * 0.6) cur.dir = -1;
     }
     fall.forEach((f) => (f.y += 520 * dt)); fall = fall.filter((f) => f.y < H + 40);
