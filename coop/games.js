@@ -917,7 +917,7 @@ export const wordsearch = {
     const all = () => [...(api.g.lists?.a || []), ...(api.g.lists?.b || [])];
     const line = (s, e, col, w, dash) => { const p = (i) => [(i % size) + 0.5, Math.floor(i / size) + 0.5]; const [x0, y0] = p(s), [x1, y1] = p(e);
       return `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${col}" stroke-width="${w}" stroke-linecap="round" opacity=".45" ${dash ? 'stroke-dasharray=".3 .25"' : ''}/>`; };
-    const say = (t) => { const m = api.root.querySelector('#ws-msg'); m.textContent = t; clearTimeout(say.t); say.t = setTimeout(() => (m.textContent = ''), 2200); };
+    const say = (t) => { const m = api.root.querySelector('#ws-msg'); if (!m) return; m.textContent = t; clearTimeout(say.t); say.t = setTimeout(() => (m.textContent = ''), 2200); };
     let start = null, cur = null, glow = null, ended = false;
     const draw = () => {
       if (!grid.isConnected) return;
