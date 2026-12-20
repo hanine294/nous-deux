@@ -1,5 +1,5 @@
 // Service worker minimal : permet l'installation et un fonctionnement hors ligne de base.
-const CACHE = 'nous-deux-v50';
+const CACHE = 'nous-deux-v51';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'store.js', 'pet.js', 'characters.js', 'games/index.js', 'games/engine.js', 'games/arcade.js', 'games/turns.js', 'games/words.js', 'games/activities.js', 'games/versus.js', 'coop/games.js', 'coop/treats.js', 'coop/hockey.js', 'coop/plato.js', 'coop/letters.js', 'coop/hide.js', 'coop/golf.js', 'host/shim.js', 'host/push.js', 'host/fb-config.js', 'icons.js', 'scenes.js', 'garden.js', 'rooms.js', 'wordbank.js', 'firebase-config.js', 'manifest.webmanifest', 'icon-192.png'];
 self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).catch(() => {})); });
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim())));

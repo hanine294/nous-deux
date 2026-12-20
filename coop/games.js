@@ -848,7 +848,7 @@ const WS_COL = { a: '#ff7aa2', b: '#6aa9ff' };
 function makeWordSearch(seed, count) {
   const r = rng(seed), lvl = count || 0;
   r(); r();
-  const size = Math.min(15, 10 + Math.floor(lvl * 0.6)), nWords = Math.min(26, 10 + Math.floor(lvl * 1.5));
+  const size = Math.min(13, 10 + Math.floor(lvl * 0.5)), nWords = Math.min(26, 10 + Math.floor(lvl * 1.5));
   const fwd = [[1, 0], [0, 1], [1, 1], [1, -1]], back = [[-1, 0], [0, -1], [-1, -1], [-1, 1]];
   const grid = Array(size * size).fill('');
   const put = (w, dirs) => {
@@ -944,7 +944,8 @@ export const wordsearch = {
       if (api.host && !ended && nf === tot && tot) { ended = true; api.end({ win: true, text: `Les ${tot} mots trouvés ensemble ! 🎉${bf ? ' Et le mot secret ⭐ !' : ''}` }); }
       if (api.host && !ended && Date.now() > g.endAt) { ended = true; api.end({ win: nf >= tot * 0.8, text: `${nf} mots sur ${tot} trouvés.` }); }
     };
-    const cellAt = (e) => { const el = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-i]'); return el && grid.contains(el) ? +el.dataset.i : null; };
+    // case sous le doigt calculée avec la position (plus fiable sur iPhone que l'élément touché)
+    const cellAt = (e) => { const r = grid.getBoundingClientRect(); const x = Math.floor(((e.clientX - r.left) / r.width) * size), y = Math.floor(((e.clientY - r.top) / r.height) * size); if (x < -1 || y < -1 || x > size || y > size) return null; return Math.max(0, Math.min(size - 1, y)) * size + Math.max(0, Math.min(size - 1, x)); };
     let lastSend = 0;
     const send = () => { if (Date.now() - lastSend < 120) return; lastSend = Date.now(); api.setPath(`sel/${api.role}`, { s: start, e: cur, at: Date.now() }); };
     grid.style.touchAction = 'none';
@@ -963,11 +964,21 @@ export const wordsearch = {
     grid.addEventListener('touchmove', (e) => { if (start != null) e.preventDefault(); }, { passive: false });
     const up = () => {
       if (start == null) return;
-      const cells = cellsBetween(size, start, cur);
-      const txt = cells ? cells.map((i) => api.g.grid[i]).join('') : '';
-      const rev = [...txt].reverse().join('');
       const g = api.g, cand = [...all(), ...(g.bonus ? [g.bonus] : [])];
-      const w = cand.find((x) => (x === txt || x === rev) && !g.found?.[x]);
+      const textOf = (s0, e0) => { const cs = cellsBetween(size, s0, e0); return cs ? cs.map((i) => g.grid[i]).join('') : ''; };
+      let txt = textOf(start, cur), rev = [...txt].reverse().join('');
+      let w = cand.find((x) => (x === txt || x === rev) && !g.found?.[x]);
+      // doigt un peu trop court ou trop long (petites cases) : on essaie une ou deux lettres de plus ou de moins, dans la même direction
+      if (!w && cur !== start) {
+        const sx = start % size, sy = Math.floor(start / size), cx = cur % size, cy = Math.floor(cur / size), ux = Math.sign(cx - sx), uy = Math.sign(cy - sy), n = Math.max(Math.abs(cx - sx), Math.abs(cy - sy));
+        for (const d of [1, -1, 2, -2]) {
+          const m = n + d, ex = sx + ux * m, ey = sy + uy * m; if (m < 1 || ex < 0 || ey < 0 || ex >= size || ey >= size) continue;
+          const t2 = textOf(start, ey * size + ex), r2 = [...t2].reverse().join(''), hit = cand.find((x) => (x === t2 || x === r2) && !g.found?.[x]);
+          if (hit) { w = hit; cur = ey * size + ex; txt = t2; break; }
+          // ou bien c'est le départ qui était décalé d'une case
+          const bx = sx - ux * d, by = sy - uy * d; if (d > 0 && d < 2 && bx >= 0 && by >= 0 && bx < size && by < size) { const t3 = textOf(by * size + bx, cur), r3 = [...t3].reverse().join(''), h3 = cand.find((x) => (x === t3 || x === r3) && !g.found?.[x]); if (h3) { w = h3; start = by * size + bx; txt = t3; break; } }
+        }
+      }
       if (w && txt.length > 1) {
         const isBonus = w === g.bonus;
         api.setPath(`found/${w}`, { by: api.role, s: start, e: cur, ...(isBonus ? { bonus: 1 } : {}) });
