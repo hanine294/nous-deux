@@ -907,17 +907,26 @@ export const wordsearch = {
     const { size } = api.g, o = api.role === 'a' ? 'b' : 'a';
     html(api.root, `<div class="gpanel ws"><div class="ws-head"><b id="ws-t"></b><span id="ws-n"></span></div>
       <div class="ws-score"><span style="--c:${WS_COL[api.role]}">Toi <b id="ws-me">0</b></span><span id="ws-bonus"></span><span style="--c:${WS_COL[o]}">${esc(api.them)} <b id="ws-them">0</b></span></div>
-      <div class="ws-wrap"><div class="ws-grid" style="grid-template-columns:repeat(${size},1fr);grid-template-rows:repeat(${size},1fr)">${[...api.g.grid].map((c, i) => `<div data-i="${i}">${c}</div>`).join('')}</div>
-      <svg class="ws-lines" viewBox="0 0 ${size} ${size}"></svg></div>
-      <div id="ws-msg" class="kmsg"></div>
       <div class="ws-bar"><p class="small"><b>Tes mots</b> (${esc(api.them)} a les autres) :</p><button class="ws-hint" id="ws-hint">💡 Indice</button></div>
       <div class="ws-list" id="ws-mine"></div>
+      <div class="ws-wrap"><div class="ws-grid" style="grid-template-columns:repeat(${size},1fr);grid-template-rows:repeat(${size},1fr)">${[...api.g.grid].map((c, i) => `<div data-i="${i}">${c}</div>`).join('')}</div>
+      <svg class="ws-lines" viewBox="0 0 ${size} ${size}"></svg><div id="ws-msg" class="ws-msg"></div></div>
       <p class="small muted" id="ws-theirs"></p></div>`);
     const grid = api.root.querySelector('.ws-grid'), svg = api.root.querySelector('.ws-lines');
     const all = () => [...(api.g.lists?.a || []), ...(api.g.lists?.b || [])];
     const line = (s, e, col, w, dash) => { const p = (i) => [(i % size) + 0.5, Math.floor(i / size) + 0.5]; const [x0, y0] = p(s), [x1, y1] = p(e);
       return `<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${y1}" stroke="${col}" stroke-width="${w}" stroke-linecap="round" opacity=".45" ${dash ? 'stroke-dasharray=".3 .25"' : ''}/>`; };
-    const say = (t) => { const m = api.root.querySelector('#ws-msg'); if (!m) return; m.textContent = t; clearTimeout(say.t); say.t = setTimeout(() => (m.textContent = ''), 2200); };
+    const say = (t) => { const m = api.root.querySelector('#ws-msg'); if (!m) return; m.textContent = t; m.classList.add('on'); clearTimeout(say.t); say.t = setTimeout(() => m.classList.remove('on'), 2200); };
+    // la grille prend la place qui reste à l'écran : tout tient sans faire défiler (sur iPhone, le défilement faisait « bouger » la grille)
+    const panel = api.root.querySelector('.gpanel.ws'), wrap = api.root.querySelector('.ws-wrap');
+    const fit = () => {
+      if (!wrap.isConnected || start != null) return;
+      const cs = getComputedStyle(panel), padY = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom), padX = parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+      let other = 0; for (const el of panel.children) if (el !== wrap) other += el.offsetHeight + parseFloat(getComputedStyle(el).marginTop) + parseFloat(getComputedStyle(el).marginBottom);
+      const avail = Math.min(380, panel.clientWidth - padX, panel.clientHeight - padY - other - 10), w = Math.max(220, Math.floor(avail));
+      if (Math.abs((parseFloat(wrap.style.width) || 0) - w) > 6) wrap.style.width = wrap.style.height = w + 'px';
+    };
+    const ro = window.ResizeObserver ? new ResizeObserver(() => fit()) : null; ro?.observe(panel);
     let start = null, cur = null, glow = null, ended = false;
     const draw = () => {
       if (!grid.isConnected) return;
@@ -938,6 +947,7 @@ export const wordsearch = {
       if (glow && Date.now() < glow.until) grid.children[glow.i]?.classList.add('glow');
       api.root.querySelector('#ws-mine').innerHTML = (g.lists?.[api.role] || []).map((w) => `<span class="${found[w] ? 'done' : ''}" style="${found[w] ? `background:${WS_COL[found[w].by]}` : ''}">${w}</span>`).join('');
       const theirsFound = (g.lists?.[o] || []).filter((w) => found[w]);
+      if (!fit.done) { fit.done = 1; requestAnimationFrame(fit); }
       api.root.querySelector('#ws-theirs').textContent = `Mots de ${api.them} déjà trouvés : ${theirsFound.length ? theirsFound.join(', ') : 'aucun'}`;
       const h = g.hints?.[api.role] ?? 0, hb = api.root.querySelector('#ws-hint');
       hb.textContent = `💡 Indice (${h}) · -15 s`; hb.disabled = !h;
@@ -949,7 +959,10 @@ export const wordsearch = {
     let lastSend = 0;
     const send = () => { if (Date.now() - lastSend < 120) return; lastSend = Date.now(); api.setPath(`sel/${api.role}`, { s: start, e: cur, at: Date.now() }); };
     grid.style.touchAction = 'none';
-    grid.addEventListener('pointerdown', (e) => { const c = cellAt(e); if (c == null) return; grid.setPointerCapture?.(e.pointerId); start = cur = c; send(); draw(); });
+    // pendant qu'on souligne : rien ne défile (ni la page, ni le panneau)
+    const lock = (on) => { panel.style.overflow = on ? 'hidden' : ''; };
+    const begin = (e) => { const c = cellAt(e); if (c == null) return false; start = cur = c; lock(true); send(); draw(); return true; };
+    grid.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') return; if (begin(e)) grid.setPointerCapture?.(e.pointerId); });
     // le trait suit le doigt en se « collant » à la direction droite la plus proche (même si le doigt tremble ou part un peu de travers)
     const snapAt = (e) => {
       const r = grid.getBoundingClientRect(), cw = r.width / size, ch = r.height / size;
@@ -960,8 +973,17 @@ export const wordsearch = {
       while (n > 0 && (sx + ux * n < 0 || sx + ux * n >= size || sy + uy * n < 0 || sy + uy * n >= size)) n--;
       return (sy + uy * n) * size + sx + ux * n;
     };
-    grid.addEventListener('pointermove', (e) => { if (start == null) return; e.preventDefault(); const c = snapAt(e); if (c != null && c !== cur && (c === start || cellsBetween(size, start, c))) { cur = c; send(); draw(); } });
-    grid.addEventListener('touchmove', (e) => { if (start != null) e.preventDefault(); }, { passive: false });
+    const moveTo = (e) => { if (start == null) return; const c = snapAt(e); if (c != null && c !== cur && (c === start || cellsBetween(size, start, c))) { cur = c; send(); draw(); } };
+    grid.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch' || start == null) return; e.preventDefault(); moveTo(e); });
+    // iPhone : on suit le doigt avec les vrais événements tactiles (iOS peut annuler les « pointer » en plein geste)
+    let tid = null;
+    const tOf = (e) => [...e.changedTouches].find((t) => t.identifier === tid) || null;
+    grid.addEventListener('touchstart', (e) => { e.preventDefault(); if (tid != null) return; const t = e.changedTouches[0]; if (begin(t)) tid = t.identifier; }, { passive: false });
+    grid.addEventListener('touchmove', (e) => { e.preventDefault(); const t = tOf(e); if (t) moveTo(t); }, { passive: false });
+    const tEnd = (e) => { const t = tOf(e); if (!t) return; e.preventDefault?.(); tid = null; moveTo(t); up(); };
+    grid.addEventListener('touchend', tEnd, { passive: false }); grid.addEventListener('touchcancel', (e) => { if (tOf(e)) { tid = null; up(); } });
+    const docMove = (e) => { if (!grid.isConnected) return document.removeEventListener('touchmove', docMove); if (start != null) e.preventDefault(); };
+    document.addEventListener('touchmove', docMove, { passive: false });
     const up = () => {
       if (start == null) return;
       const g = api.g, cand = [...all(), ...(g.bonus ? [g.bonus] : [])];
@@ -986,10 +1008,11 @@ export const wordsearch = {
         else if ((g.lists?.[o] || []).includes(w)) say(`Bravo ! C’était un mot de ${api.them} 💕`);
         navigator.vibrate?.(40);
       } else if (txt.length > 2 && all().some((x) => x.startsWith(txt) || x.startsWith(rev))) say('Presque… c’est un piège, il manque une lettre 😼');
-      start = cur = null; api.setPath(`sel/${api.role}`, null); draw();
+      start = cur = null; lock(false); api.setPath(`sel/${api.role}`, null); draw();
     };
-    grid.addEventListener('pointerup', up); grid.addEventListener('pointercancel', up);
-    const docUp = () => { if (!grid.isConnected) return document.removeEventListener('pointerup', docUp); up(); }; document.addEventListener('pointerup', docUp);
+    const pUp = (e) => { if (e.pointerType === 'touch') return; up(); };
+    grid.addEventListener('pointerup', pUp); grid.addEventListener('pointercancel', pUp);
+    const docUp = (e) => { if (!grid.isConnected) return document.removeEventListener('pointerup', docUp); pUp(e); }; document.addEventListener('pointerup', docUp);
     api.root.querySelector('#ws-hint').onclick = () => {
       const g = api.g, h = g.hints?.[api.role] ?? 0; if (!h) return;
       const left = (g.lists?.[api.role] || []).filter((w) => !g.found?.[w]); if (!left.length) return say('Tu as déjà trouvé tous tes mots !');

@@ -351,14 +351,16 @@ body.shake { animation: shake .5s; }
 .lbar { flex: 1; height: 16px; border: 2.5px solid #141014; border-radius: 10px; background: #fff; overflow: hidden; }
 .lbar i { display: block; height: 100%; background: linear-gradient(90deg, #ff9fb5, #ff4d6d); transition: width .5s; }
 /* ---- Mots mêlés ---- */
-.ws { padding: 10px; }
+.ws { padding: 10px; overscroll-behavior: contain; }
 .ws-head { display: flex; justify-content: space-between; font-weight: 800; margin-bottom: 6px; }
-.ws-wrap { position: relative; width: 100%; max-width: 380px; margin: 0 auto; aspect-ratio: 1; border: 3px solid #141014; border-radius: 14px; background: #fff; overflow: hidden; }
+.ws-wrap { position: relative; width: 100%; max-width: 380px; margin: 6px auto 4px; aspect-ratio: 1; touch-action: none; -webkit-touch-callout: none; border: 3px solid #141014; border-radius: 14px; background: #fff; overflow: hidden; }
 .ws-grid { position: absolute; inset: 0; display: grid; user-select: none; -webkit-user-select: none; }
 .ws-grid div { display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: clamp(12px, 4vw, 20px); color: #3b2a35; }
 .ws-lines { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .ws-list { display: flex; flex-wrap: wrap; gap: 6px; }
 .ws-list span { border: 2.5px solid #141014; border-radius: 10px; padding: 2px 8px; font-weight: 800; font-size: 13px; background: #fff; }
+.ws-msg { position: absolute; left: 6px; right: 6px; top: 6px; padding: 4px 8px; border-radius: 10px; background: #fff8e6; border: 2px solid #141014; font-weight: 800; font-size: 13px; color: #e0245e; pointer-events: none; opacity: 0; transition: opacity .2s; }
+.ws-msg.on { opacity: 1; }
 .ws-list span.done { text-decoration: line-through; color: #fff; }
 
 /* Bulle d'Orange sur l'accueil */
