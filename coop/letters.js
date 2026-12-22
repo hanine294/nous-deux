@@ -187,89 +187,135 @@ function cwPlay(api, ai) {
 const SC = 6, SR = 8, S_TIME = 150;
 const sLetters = (seed) => { const r = rng(seed), pool = Object.entries(FREQ).flatMap(([l, n]) => Array(n).fill(l)), out = []; let v = 0; for (let k = 0; k < 400; k++) { let l = pool[Math.floor(r() * pool.length)]; const vow = 'AEIOU'.includes(l); if (!vow && k - v > 2) { l = 'AEIOUAEE'[Math.floor(r() * 8)]; } if ('AEIOU'.includes(l)) v = k; out.push(l + Math.floor(r() * SC)); } return out; };
 export const spell = {
-  id: 'spell', levels: true, emoji: '🔤', name: 'La pluie de lettres', desc: 'En même temps, chacun sur sa grille : les lettres tombent, forme des mots pour les faire disparaître avant que ça déborde. À chaque niveau, ça tombe plus vite et la grille démarre plus remplie !',
-  chat: ['😱 Ça déborde !', '😮 Joli mot', '🔥 Vite', '😘 Bisou', '😤 Revanche', '👍'],
+  id: 'spell', levels: true, emoji: '🔤', name: 'La pluie de lettres', desc: 'Un seul tableau pour vous deux, en direct : les lettres tombent, chacun forme des mots avec et tu vois en temps réel les lettres que l’autre choisit. Atteignez l’objectif ensemble avant la fin, sans que ça déborde !',
+  chat: ['😱 Ça déborde !', '😮 Joli mot', '🔥 Vite', '😘 Bisou', '🙏 Laisse-moi ce E', '👍'],
   init: (seed, count) => ({ seed, lvl: (count || 0) + 1 }),
   run(api) { spPlay(api, false); }, soloBot(api) { spPlay(api, true); },
 };
 const sTime = () => (typeof window !== 'undefined' && window.__SP_TIME) || S_TIME;
+// Un seul tableau partagé. C'est l'hôte qui le tient (chutes, mots acceptés, points) ; l'autre envoie ses mots en demande.
+// Chaque lettre a un numéro : on choisit des numéros, pas des cases (les cases bougent quand les lettres tombent).
+const spTarget = (lv) => Math.min(700, 90 + (lv - 1) * 25);
 function spPlay(api, ai) {
-  const me = api.role, o = oth(me), seq = sLetters(api.g.seed || 1);
-  const cols = Array.from({ length: SC }, () => []); let k = 0;
-  const LV = api.g.lvl || 1;
-  for (; k < Math.min(32, 16 + LV * 2); k++) { const l = seq[k]; if (cols[+l[1]].length < SR - 2) cols[+l[1]].push(l[0]); }
-  let score = 0, over = false, ended = false, sel = [], startT = Date.now(), nextDrop = Date.now() + 4000, finAt = 0, lastW = 0, wN = 0, words = 0, best = '';
-  const elapsed = () => (Date.now() - startT) / 1000, left = () => Math.max(0, sTime() - elapsed());
-  const boardStr = () => { let s = ''; for (let r = SR - 1; r >= 0; r--) for (let c = 0; c < SC; c++) s += cols[c][r] || '-'; return s; };
-  const sendBoard = () => api.setPath(`bd/${me}`, boardStr());
-  const stop = (why) => { if (over) return; over = true; finAt = Date.now(); sel = []; api.setPath(`sc/${me}`, score); api.setPath(`fin/${me}`, why === 'full' ? 2 : 1); if (!ai) say(why === 'full' ? 'Ta grille déborde ! 😱' : 'Temps écoulé ! ⏱', 3000); render(); };
-  const drop = () => {
-    const l = seq[k++ % seq.length]; let c = +l[1];
-    if (cols[c].length >= SR) { const free = cols.findIndex((x) => x.length < SR); if (free < 0) return stop('full'); c = free; }
-    cols[c].push(l[0]); if (cols.every((x) => x.length >= SR)) return stop('full');
-    sendBoard(); render();
+  const me = api.role, o = oth(me), seed = api.g.seed || 1, seq = sLetters(seed), LV = api.g.lvl || 1, TARGET = spTarget(LV);
+  const L = (id) => seq[id % seq.length][0], gold = (id) => LV >= 2 && ((id * 7 + seed) % 13 === 0);
+  const enc = (cs) => cs.map((c) => c.join('.')).join('|');
+  const dec = (s) => { const out = (s || '').split('|').map((c) => (c ? c.split('.').map(Number) : [])); while (out.length < SC) out.push([]); return out.slice(0, SC); };
+  let cols = Array.from({ length: SC }, () => []), k = 0;
+  if (api.host && api.g.bd != null && api.g.k) { cols = dec(api.g.bd); k = api.g.k; } // on revient dans une partie en cours
+  else if (api.host) { for (; k < Math.min(30, 18 + LV * 2); k++) { const c = +seq[k][1]; if (cols[c].length < SR - 3) cols[c].push(k); } api.setPath('bd', enc(cols)); api.setPath('k', k); api.setPath('t0', Date.now()); }
+  const board = () => (api.host ? cols : dec(api.g.bd));
+  const ids = () => new Set(board().flat());
+  let sel = [], ended = false, msg = '', msgT = 0, render = () => {}, rqN = 0;
+  const say = (t, ms = 1700) => { msg = t; msgT = Date.now() + ms; render(); };
+  const startT = Date.now(), elapsed = () => (Date.now() - (api.g.t0 || startT)) / 1000, left = () => Math.max(0, sTime() - elapsed());
+  const scoreOf = (r) => api.g.sc?.[r] || 0, total = () => scoreOf('a') + scoreOf('b');
+  const sendSel = () => api.setPath(`sel/${me}`, sel.join('.'));
+  const ptsOf = (idl) => { const w = idl.map(L).join(''); let p = idl.reduce((t, id) => t + VAL[L(id)], 0) * (w.length - 2) + (w.length >= 6 ? 20 : 0); if (idl.some(gold)) p *= 2; return p; };
+  // ---- côté hôte : chutes, mots, fin ----
+  let nextDrop = Date.now() + 3500, lastWordAt = { a: 0, b: 0 }, done = { a: 0, b: 0 };
+  if (api.host) { const rs = api.g.rs?.[o] || {}; while (rs[done[o]] != null) done[o]++; }
+  const hostAccept = (r, idl) => {
+    const have = ids(); if (idl.length < 3 || idl.some((id) => !have.has(id)) || new Set(idl).size !== idl.length) return { ok: 0, why: 'gone' };
+    const w = idl.map(L).join(''); if (!isWord(w)) return { ok: 0, why: 'dict', w };
+    let pts = ptsOf(idl);
+    for (const c of cols) for (const id of idl) { const j = c.indexOf(id); if (j >= 0) c.splice(j, 1); }
+    const now = Date.now(), duo = now - lastWordAt[oth(r)] < 4000 && lastWordAt[oth(r)] > lastWordAt[r];
+    lastWordAt[r] = now;
+    api.setPath(`sc/${r}`, scoreOf(r) + pts + (duo ? 10 : 0)); if (duo) api.setPath(`sc/${oth(r)}`, scoreOf(oth(r)) + 10);
+    api.setPath('bd', enc(cols)); api.setPath('last', { r, w, pts, duo: duo ? 1 : 0, n: (api.g.last?.n || 0) + 1, gold: idl.some(gold) ? 1 : 0 });
+    return { ok: 1, w, pts, duo: duo ? 1 : 0 };
   };
-  const submit = (cells) => {
-    const w = cells.map(([c, r]) => cols[c][r]).join('');
-    if (w.length < 3 || !isWord(w)) return false;
-    const pts = w.split('').reduce((s, l) => s + VAL[l], 0) * (w.length - 2) + (w.length >= 6 ? 20 : 0);
-    const byCol = {}; for (const [c, r] of cells) (byCol[c] ||= []).push(r);
-    for (const [c, rs] of Object.entries(byCol)) rs.sort((a, b) => b - a).forEach((r) => cols[c].splice(r, 1));
-    score += pts; words++; if (w.length > best.length) best = w; wN++;
-    api.setPath(`sc/${me}`, score); api.setPath(`w/${me}`, { w, pts, n: wN }); sendBoard();
-    if (!ai) say(`${w} +${pts} ${w.length >= 6 ? '🔥' : ''}`);
-    return true;
-  };
-  let msg = '', msgT = 0, render = () => {}; const say = (t, ms = 1600) => { msg = t; msgT = Date.now() + ms; render(); };
-  // ---- Orange (solo) cherche des mots dans sa grille ----
-  const botFind = () => {
-    const BL = wordsByLen(); if (!BL) return null; const all = []; cols.forEach((x, c) => x.forEach((l, r) => all.push([c, r, l])));
-    const cc = counts(all.map((x) => x[2]).join('')), lv = api.g.lvl || 1, maxL = Math.min(7, 3 + Math.floor(lv / 2) + (Math.random() < 0.3 ? 1 : 0));
-    for (let len = maxL; len >= 3; len--) { const list = BL[len] || []; for (let t = 0; t < 4000; t++) { const w = list[Math.floor(Math.random() * list.length)]; const wc = counts(w); let ok = true; for (let q = 0; q < 26; q++) if (wc[q] > cc[q]) { ok = false; break; } if (!ok) continue; const used = new Set(), cells = []; for (const ch of w) { const x = all.find((a, i) => a[2] === ch && !used.has(i) && (used.add(i), true)); cells.push([x[0], x[1]]); } return cells; } }
-    return null;
-  };
-  let lastFin = 0;
-  const tickAll = () => {
-    if (!over) { if (Date.now() >= nextDrop) { drop(); const lv = api.g.lvl || 1; nextDrop = Date.now() + Math.max(Math.max(700, 1100 - lv * 20), 3600 - elapsed() * (14 + Math.min(10, lv)) - Math.min(20, lv) * 120); } if (left() <= 0) stop('time'); }
-    // fin de partie (c'est l'hôte qui décide)
-    if (ended) return; const g = api.g, sm = score, st = g.sc?.[o] || 0;
-    const both = (over || g.fin?.[me]) && g.fin?.[o];
-    if ((api.host && (both || (finAt && Date.now() - finAt > 8000) || (g.fin?.[o] && left() <= 0))) || (!api.host && !api.solo && finAt && Date.now() - finAt > 12000)) {
-      if (!over) return; ended = true; const sa = me === 'a' ? sm : st, sb = me === 'a' ? st : sm;
-      const w = sa === sb ? null : sa > sb ? 'a' : 'b';
-      finish(api, w, `${sa} – ${sb} points.`);
+  const hostTick = () => {
+    if (ended) return;
+    // demandes de l'autre
+    const rq = api.g.rq?.[o] || {};
+    while (rq[done[o]] != null) { const n = done[o]++; const res = hostAccept(o, String(rq[n]).split('.').filter(Boolean).map(Number)); api.setPath(`rs/${o}/${n}`, res); }
+    if (Date.now() >= nextDrop) {
+      const id = k++; let c = +seq[id % seq.length][1];
+      if (cols[c].length >= SR) { c = cols.findIndex((x) => x.length < SR); }
+      if (c < 0) return hostEnd('full');
+      cols[c].push(id); api.setPath('bd', enc(cols)); api.setPath('k', k);
+      if (cols.every((x) => x.length >= SR)) return hostEnd('full');
+      nextDrop = Date.now() + Math.max(Math.max(450, 750 - LV * 15), 2300 - elapsed() * (10 + Math.min(10, LV)) - Math.min(20, LV) * 70);
     }
-    if (!ai) { const tw = g.w?.[o]; if (tw && tw.n !== lastFin) { if (lastFin) say(`${api.them} : ${tw.w} +${tw.pts}`); lastFin = tw.n; } render(); }
+    if (left() <= 0) hostEnd('time');
+  };
+  const hostEnd = (why) => {
+    if (ended) return; ended = true;
+    const t = total(), sa = scoreOf('a'), sb = scoreOf('b'), win = why !== 'full' && t >= TARGET;
+    const who = api.solo ? (me === 'a' ? [sa, sb] : [sb, sa]) : null;
+    api.end({ win, title: win ? 'Objectif atteint ensemble ! 🎉' : why === 'full' ? 'Le tableau a débordé ! 😱' : 'Pas assez de points… 💪',
+      text: api.solo ? `${t} / ${TARGET} points (toi ${who[0]}, ${api.them} ${who[1]}).` : `${t} / ${TARGET} points (🩷 ${sa} · 💙 ${sb}).` });
+  };
+  // ---- envoyer un mot ----
+  const submit = (idl) => {
+    const w = idl.map(L).join('');
+    if (w.length < 3) return false;
+    if (DICT && !isWord(w)) { if (!ai) { say('Ce mot n’est pas dans le dictionnaire 🤔'); shake(); } return false; }
+    if (api.host) { const res = hostAccept(me, idl); feedback(res); return !!res.ok; }
+    api.setPath(`rq/${me}/${rqN++}`, idl.join('.')); return true;
+  };
+  let seenRs = 0;
+  const feedback = (res) => { if (ai || !res) return; if (res.ok) { say(`${res.w} +${res.pts}${res.duo ? ' · 💞 Mot à deux +10 !' : ''}`); navigator.vibrate?.(25); } else if (res.why === 'gone') { say(`Trop tard, ${api.them} a pris une de ces lettres 😼`); shake(); } else { say('Ce mot n’est pas dans le dictionnaire 🤔'); shake(); } };
+  let shake = () => {};
+  let lastSeen = 0;
+  const tickAll = () => {
+    if (api.host) hostTick();
+    if (!api.host) { const rs = api.g.rs?.[me] || {}; while (rs[seenRs] != null) feedback(rs[seenRs++]); }
+    // mes lettres choisies qui ont disparu (prises par l'autre) : on les retire
+    const have = ids(); if (sel.some((id) => !have.has(id))) { sel = sel.filter((id) => have.has(id)); sendSel(); }
+    const la = api.g.last; if (!ai && la && la.n !== lastSeen) { if (lastSeen && la.r !== me) say(`${api.them} : ${la.w} +${la.pts}${la.duo ? ' · 💞 Mot à deux !' : ''}`); lastSeen = la.n; }
+    render();
+  };
+  // ---- Orange (solo) cherche des mots dans le même tableau, en évitant tes lettres ----
+  const botFind = () => {
+    const BL = wordsByLen(); if (!BL) return null; const mine = new Set(String(api.g.sel?.[o] || '').split('.').filter(Boolean).map(Number));
+    const all = board().flat().filter((id) => !mine.has(id)), cc = counts(all.map(L).join('')), maxL = Math.min(7, 3 + Math.floor(LV / 2) + (Math.random() < 0.3 ? 1 : 0));
+    for (let len = maxL; len >= 3; len--) { const list = BL[len] || []; for (let t = 0; t < 3000; t++) { const w = list[Math.floor(Math.random() * list.length)]; const wc = counts(w); let ok = true; for (let q = 0; q < 26; q++) if (wc[q] > cc[q]) { ok = false; break; } if (!ok) continue; const used = new Set(); return [...w].map((ch) => { const id = all.find((x) => L(x) === ch && !used.has(x)); used.add(id); return id; }); } }
+    return null;
   };
   if (ai) {
     api.every(300, tickAll);
-    api.every(4200, () => { if (over || !DICT) return; const cells = botFind(); if (cells) submit(cells); });
-    loadDict(); sendBoard(); return;
+    let plan = null;
+    api.every(Math.max(2600, 4600 - LV * 80), () => {
+      if (!DICT || left() <= 0) return;
+      if (plan) { const have = ids(); if (plan.every((id) => have.has(id))) submit(plan); sel = []; sendSel(); plan = null; return; }
+      plan = botFind(); if (plan) { sel = plan.slice(); sendSel(); }
+    });
+    loadDict(); return;
   }
   html(api, `<div class="gpanel pl sp">
     <div class="pl-head"><span class="pl-them">${esc(api.them)} <b id="sp-t">0</b></span><span id="sp-time" class="pl-turn"></span><span class="pl-me">Toi <b id="sp-m">0</b></span></div>
+    <div class="sp-goal"><div class="sp-bar"><i id="sp-bar"></i></div><small id="sp-goal"></small></div>
     <div class="sp-word" id="sp-word"></div>
     <div class="sp-row"><div class="sp-grid" id="sp-grid"></div></div>
     <div class="cw-btns"><button id="sp-ok" class="big">✅ Valider</button><button id="sp-clr" class="secondary">✖️ Effacer</button></div>
-    <div class="tr-foot"><div class="tr-mini"><canvas id="sp-mini" width="60" height="80"></canvas><small>La grille de ${esc(api.them)}</small></div><p class="small muted" id="sp-tip">Touche les lettres dans l’ordre pour écrire un mot (au moins 3 lettres), puis Valider. Plus le mot est long, plus il rapporte !</p></div></div>`);
-  const $ = (q) => api.root.querySelector(q), grid = $('#sp-grid'), mini = $('#sp-mini'), mc = mini.getContext('2d');
+    <p class="small muted" id="sp-tip">Un seul tableau pour vous deux. Touche les lettres dans l’ordre (au moins 3), puis Valider. <b style="color:${THEM}">En bleu</b> : les lettres que ${esc(api.them)} est en train de choisir. ⭐ = points ×2. Deux mots à moins de 4 s d’écart = 💞 +10 chacun !</p></div>`);
+  const $ = (q) => api.root.querySelector(q), grid = $('#sp-grid');
+  shake = () => { grid.classList.add('shake'); setTimeout(() => grid.classList.remove('shake'), 400); };
   let lastH = '';
   render = () => {
     if (!grid.isConnected) return;
-    $('#sp-m').textContent = score; $('#sp-t').textContent = api.g.sc?.[o] || 0;
-    $('#sp-time').innerHTML = over ? (api.g.fin?.[o] ? 'Fin !' : `On attend ${esc(api.them)}…`) : `<small>Niv. ${LV}</small> ⏱ ${Math.ceil(left())} s`;
-    const w = sel.map(([c, r]) => cols[c][r]).join('');
+    $('#sp-m').textContent = scoreOf(me); $('#sp-t').textContent = scoreOf(o);
+    const t = total(); $('#sp-bar').style.width = Math.min(100, (t / TARGET) * 100) + '%'; $('#sp-goal').textContent = `Ensemble : ${t} / ${TARGET} points`;
+    $('#sp-time').innerHTML = `<small>Niv. ${LV}</small> ⏱ ${Math.ceil(left())} s`;
+    const w = sel.map(L).join('');
     $('#sp-word').innerHTML = Date.now() < msgT ? `<span class="sp-msg">${esc(msg)}</span>` : w ? `${w} ${w.length >= 3 && DICT ? (isWord(w) ? '✅' : '') : ''}` : (DICT ? '&nbsp;' : '📖 Chargement du dictionnaire…');
-    let h = ''; const danger = Math.max(...cols.map((x) => x.length)) >= SR - 1;
-    for (let r = SR - 1; r >= 0; r--) for (let c = 0; c < SC; c++) { const l = cols[c][r], si = sel.findIndex(([x, y]) => x === c && y === r); h += l ? `<button data-c="${c}" data-r="${r}" class="sp-l ${si >= 0 ? 'sel' : ''}">${l}<sub>${VAL[l]}</sub>${si >= 0 ? `<i>${si + 1}</i>` : ''}</button>` : `<span class="sp-e"></span>`; }
+    const cs = board(), theirs = String(api.g.sel?.[o] || '').split('.').filter(Boolean).map(Number);
+    let h = ''; const danger = Math.max(...cs.map((x) => x.length)) >= SR - 1;
+    for (let r = SR - 1; r >= 0; r--) for (let c = 0; c < SC; c++) {
+      const id = cs[c][r]; if (id == null) { h += '<span class="sp-e"></span>'; continue; }
+      const l = L(id), si = sel.indexOf(id), ti = theirs.indexOf(id);
+      h += `<button data-id="${id}" class="sp-l ${si >= 0 ? 'sel' : ''} ${ti >= 0 ? 'them' : ''} ${gold(id) ? 'gold' : ''}">${l}<sub>${VAL[l]}</sub>${si >= 0 ? `<i>${si + 1}</i>` : ''}${ti >= 0 ? `<em>${ti + 1}</em>` : ''}</button>`;
+    }
     if (h !== lastH) { lastH = h; grid.innerHTML = h; grid.classList.toggle('danger', danger); }
-    const s = api.g.bd?.[o] || '', m = mini.width / SC; mc.clearRect(0, 0, mini.width, mini.height);
-    for (let i = 0; i < SC * SR && i < s.length; i++) { if (s[i] === '-') continue; const x = i % SC, y = Math.floor(i / SC); mc.fillStyle = '#ffe1ec'; mc.strokeStyle = INK; mc.lineWidth = 1; mc.fillRect(x * m + 1, y * m + 1, m - 2, m - 2); mc.strokeRect(x * m + 1, y * m + 1, m - 2, m - 2); mc.fillStyle = INK; mc.font = 'bold 7px system-ui'; mc.textAlign = 'center'; mc.fillText(s[i], x * m + m / 2, y * m + m * 0.68); }
-    $('#sp-ok').disabled = over || w.length < 3;
+    $('#sp-ok').disabled = left() <= 0 || w.length < 3;
   };
-  grid.addEventListener('click', (e) => { const b = e.target.closest('[data-c]'); if (!b || over) return; const c = +b.dataset.c, r = +b.dataset.r, k2 = sel.findIndex(([x, y]) => x === c && y === r); if (k2 >= 0) sel = sel.slice(0, k2); else sel.push([c, r]); render(); });
-  $('#sp-ok').onclick = () => { if (over) return; if (submit(sel)) { sel = []; navigator.vibrate?.(25); } else { say('Ce mot n’est pas dans le dictionnaire 🤔'); grid.classList.add('shake'); setTimeout(() => grid.classList.remove('shake'), 400); sel = []; } render(); };
-  $('#sp-clr').onclick = () => { sel = []; render(); };
-  grid.__sp = { cols, get score() { return score; }, find: () => botFind(), submit: (cells) => submit(cells) };
-  api.every(250, tickAll); loadDict().then(render); sendBoard(); render();
+  grid.addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (!b || left() <= 0) return; const id = +b.dataset.id, j = sel.indexOf(id); if (j >= 0) sel = sel.slice(0, j); else sel.push(id); sendSel(); render(); });
+  $('#sp-ok').onclick = () => { if (left() <= 0) return; submit(sel); sel = []; sendSel(); render(); };
+  $('#sp-clr').onclick = () => { sel = []; sendSel(); render(); };
+  grid.__sp = { get cols() { return board(); }, L, get score() { return scoreOf(me); }, total, find: () => botFind(), pick: (idl) => { sel = idl.slice(); sendSel(); render(); }, submit: (idl) => { const r = submit(idl); sel = []; sendSel(); return r; } };
+  api.onChange(() => render());
+  api.every(200, tickAll); loadDict().then(render); render();
 }

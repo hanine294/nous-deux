@@ -2290,7 +2290,7 @@ const splashMin = new Promise((r) => setTimeout(r, 3000)); // laisser le temps a
 if (store.mode === 'demo') $('#demo-banner').classList.remove('hidden');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 // Mise à jour automatique : si une nouvelle version est en ligne, l'app se recharge toute seule (hors partie)
-const APP_V = 54; window.__APP_V = APP_V;
+const APP_V = 55; window.__APP_V = APP_V;
 const checkUpdate = async () => {
   try {
     const v = parseInt(await (await fetch('version.txt?' + Date.now(), { cache: 'no-store' })).text(), 10);
