@@ -2289,6 +2289,16 @@ $('.shop-head').style.backgroundImage = asURL(shopScene());
 const splashMin = new Promise((r) => setTimeout(r, 3000)); // laisser le temps au câlin
 if (store.mode === 'demo') $('#demo-banner').classList.remove('hidden');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+// Mise à jour automatique : si une nouvelle version est en ligne, l'app se recharge toute seule (hors partie)
+const APP_V = 54; window.__APP_V = APP_V;
+const checkUpdate = async () => {
+  try {
+    const v = parseInt(await (await fetch('version.txt?' + Date.now(), { cache: 'no-store' })).text(), 10);
+    if (v > APP_V && !openId && !sessionStorage.getItem('upd' + v)) { sessionStorage.setItem('upd' + v, 1); (await navigator.serviceWorker?.getRegistration())?.update().catch(() => {}); location.reload(); }
+  } catch {}
+};
+setTimeout(checkUpdate, 3000); setInterval(checkUpdate, 5 * 60000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
 if (!me) { me = await store.getMe(); if (me) try { localStorage.setItem(ME_KEY, JSON.stringify(me)); } catch {} }
 // Ancien code d'espace → nouveau code (les données ont été recopiées)
 if (me && MOVED[me.code] && (await store.moveCouple(me.code, MOVED[me.code]))) { me = { ...me, code: MOVED[me.code] }; try { localStorage.setItem(ME_KEY, JSON.stringify(me)); } catch {} store.saveMe(me); }

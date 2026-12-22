@@ -904,12 +904,12 @@ export const wordsearch = {
   chat: ['🔍 Cherche !', '👀 Trouvé', '🆘 Aide-moi', '⬆️ En haut', '⬇️ En bas', '👍'],
   init: (seed, count) => makeWordSearch(seed, count),
   run(api) {
-    const { size } = api.g, o = api.role === 'a' ? 'b' : 'a';
+    let { size } = api.g; const o = api.role === 'a' ? 'b' : 'a';
     html(api.root, `<div class="gpanel ws"><div class="ws-head"><b id="ws-t"></b><span id="ws-n"></span></div>
       <div class="ws-score"><span style="--c:${WS_COL[api.role]}">Toi <b id="ws-me">0</b></span><span id="ws-bonus"></span><span style="--c:${WS_COL[o]}">${esc(api.them)} <b id="ws-them">0</b></span></div>
       <div class="ws-bar"><p class="small"><b>Tes mots</b> (${esc(api.them)} a les autres) :</p><button class="ws-hint" id="ws-hint">💡 Indice</button></div>
       <div class="ws-list" id="ws-mine"></div>
-      <div class="ws-wrap"><div class="ws-grid" style="grid-template-columns:repeat(${size},1fr);grid-template-rows:repeat(${size},1fr)">${[...api.g.grid].map((c, i) => `<div data-i="${i}">${c}</div>`).join('')}</div>
+      <div class="ws-wrap"><div class="ws-grid" style="grid-template-columns:repeat(${size},1fr);grid-template-rows:repeat(${size},1fr)">${[...(api.g.grid || '')].map((c, i) => `<div data-i="${i}">${c}</div>`).join('')}</div>
       <svg class="ws-lines" viewBox="0 0 ${size} ${size}"></svg><div id="ws-msg" class="ws-msg"></div></div>
       <p class="small muted" id="ws-theirs"></p></div>`);
     const grid = api.root.querySelector('.ws-grid'), svg = api.root.querySelector('.ws-lines');
@@ -928,9 +928,12 @@ export const wordsearch = {
     };
     const ro = window.ResizeObserver ? new ResizeObserver(() => fit()) : null; ro?.observe(panel);
     let start = null, cur = null, glow = null, ended = false;
+    let shown = api.g.grid;
     const draw = () => {
       if (!grid.isConnected) return;
       const g = api.g, found = g.found || {};
+      // la grille est arrivée après coup (ou a changé) : on la redessine, sinon on soulignerait une ancienne grille
+      if (g.grid && g.grid !== shown && start == null) { shown = g.grid; size = g.size; grid.style.gridTemplateColumns = grid.style.gridTemplateRows = `repeat(${size},1fr)`; grid.innerHTML = [...g.grid].map((c, i) => `<div data-i="${i}">${c}</div>`).join(''); svg.setAttribute('viewBox', `0 0 ${size} ${size}`); }
       const list = all(), nf = list.filter((w) => found[w]).length, tot = list.length;
       api.root.querySelector('#ws-t').textContent = `${g.theme ? `Thème : ${g.theme} · ` : ''}Niv. ${g.lvl || 1} · ${timerText(g.endAt)}`;
       api.root.querySelector('#ws-n').textContent = `${nf} / ${tot} mots`;
@@ -978,7 +981,7 @@ export const wordsearch = {
     // iPhone : on suit le doigt avec les vrais événements tactiles (iOS peut annuler les « pointer » en plein geste)
     let tid = null;
     const tOf = (e) => [...e.changedTouches].find((t) => t.identifier === tid) || null;
-    grid.addEventListener('touchstart', (e) => { e.preventDefault(); if (tid != null) return; const t = e.changedTouches[0]; if (begin(t)) tid = t.identifier; }, { passive: false });
+    grid.addEventListener('touchstart', (e) => { e.preventDefault(); if (tid != null && e.touches.length > 1) return; tid = null; const t = e.changedTouches[0]; if (begin(t)) tid = t.identifier; }, { passive: false });
     grid.addEventListener('touchmove', (e) => { e.preventDefault(); const t = tOf(e); if (t) moveTo(t); }, { passive: false });
     const tEnd = (e) => { const t = tOf(e); if (!t) return; e.preventDefault?.(); tid = null; moveTo(t); up(); };
     grid.addEventListener('touchend', tEnd, { passive: false }); grid.addEventListener('touchcancel', (e) => { if (tOf(e)) { tid = null; up(); } });
