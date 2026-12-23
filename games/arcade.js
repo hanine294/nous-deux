@@ -10,20 +10,23 @@ const finish = (g, W, H, t, sub) => { g.save(); g.fillStyle = '#ffffffc0'; g.fil
 // Q2 « Orange défend » : Orange saute pour contrer les tirs : tire quand il est loin !
 // Q3 « Double panier » : un 2e panier doré, plus petit, qui vaut double. Le ⏱ en l'air donne +4 s.
 // Bonus : swish (sans toucher l'arceau) +1, série de 3 « en feu » +1, ballon doré ×2, tir au buzzer +3.
-export async function basket({ root, lv = 1, imgs = {} }) {
+export async function basket({ root, lv = 1, imgs = {}, rival = null, seed = null }) {
   const { cv, g, W, H } = stage(root);
+  // À deux (rival) : même terrain, en même temps. Le ballon de l'autre est dessiné en bleu et les deux ballons peuvent se cogner.
+  const RND = seed != null ? seeded('bk' + seed + (rival?.me || '')) : Math.random, rnd = (a, b) => a + RND() * (b - a);
+  let gt = 0, ov = null, ovAt = 0, ovSeq = null, bumpCool = 0, sendT = 0;
   const QN = ['Échauffement', 'Orange défend !', 'Double panier !'], QT = 25;
   let q = 0, score = 0, t = QT, ball = null, streak = 0, shots = 0, wind = 0, pop = null, made = 0, banner = 1.6, blocks = 0;
   const R = 18, hoopY0 = H * 0.28;
   const spots = [[W / 2, H - 80, 2], [W * 0.22, H - 95, 2], [W * 0.78, H - 95, 2], [W * 0.15, H - 60, 3], [W * 0.85, H - 60, 3], [W / 2, H - 40, 3]];
   let spot = spots[0], gold = false, clock = null;
-  const hoops = [{ x: W / 2, dir: 1, y0: hoopY0, mult: 1, w: () => clamp(96 - made * 2 - (lv - 1) * 3, 58, 96) }];
-  const hy = (h) => h.y0 + (h.mult === 1 && made >= 8 ? Math.sin(performance.now() / 700) * 26 : 0);
+  const hoops = [{ x: W / 2, dir: 1, y0: hoopY0, mult: 1, w: () => clamp(96 - (rival ? q * 8 : made * 2) - (lv - 1) * 3, 58, 96) }];
+  const hy = (h) => h.y0 + (h.mult === 1 && (rival ? q >= 1 : made >= 8) ? Math.sin((rival ? gt * 1000 : performance.now()) / 700) * 26 : 0);
   const def = { x: W / 2, y: H * 0.56, jump: 0, cool: 0 };
   const nextSpot = () => {
-    spot = spots[Math.floor(rand(0, made < 2 ? 3 : spots.length))]; gold = shots > 0 && shots % 6 === 5;
-    wind = made >= 3 || q > 0 ? rand(-1, 1) * (30 + lv * 10 + made * 4) : 0;
-    if (q === 2 && !clock && Math.random() < 0.35) clock = { x: rand(60, W - 60), y: rand(H * 0.4, H * 0.55) };
+    spot = spots[Math.floor(rnd(0, made < 2 ? 3 : spots.length))]; gold = shots > 0 && shots % 6 === 5;
+    wind = made >= 3 || q > 0 ? rnd(-1, 1) * (30 + lv * 10 + made * 4) : 0;
+    if (q === 2 && !clock && RND() < 0.35) clock = { x: rnd(60, W - 60), y: rnd(H * 0.4, H * 0.55) };
   };
   const drawHoop = (h) => {
     const y = hy(h), w = h.w(), bw = h.mult > 1 ? 90 : 128;
@@ -44,20 +47,30 @@ export async function basket({ root, lv = 1, imgs = {} }) {
     if (wind) { g.fillStyle = '#3b2a35'; g.font = '700 14px system-ui'; g.textAlign = 'center'; g.fillText(`Vent ${wind < 0 ? '←' : '→'} ${Math.round(Math.abs(wind) / 10)}`, W / 2, 52); }
     g.fillStyle = spot[2] === 3 ? '#ffe08a' : '#ffffffaa'; g.beginPath(); g.ellipse(spot[0], spot[1] + 26, 34, 10, 0, 0, 7); g.fill();
     if (!ball) { g.fillStyle = '#3b2a35'; g.font = '800 13px system-ui'; g.textAlign = 'center'; g.fillText(spot[2] === 3 ? '3 points' : '2 points', spot[0], spot[1] + 50); }
+    if (rival) { const o2 = otherBall(); if (o2) { g.fillStyle = '#5b8cff'; g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.arc(o2.x, o2.y, R * 0.92, 0, 7); g.fill(); g.stroke(); g.beginPath(); g.moveTo(o2.x - R * 0.9, o2.y); g.lineTo(o2.x + R * 0.9, o2.y); g.stroke(); g.fillStyle = '#2c56c9'; g.font = '800 12px system-ui'; g.textAlign = 'center'; g.fillText(rival.name, o2.x, o2.y - R - 6); } }
     const b = ball || { x: spot[0], y: spot[1] }, rr = ball ? R * (1 - Math.min(0.3, ((spot[1] - b.y) / H) * 0.4)) : R;
     g.fillStyle = gold ? '#ffd21f' : '#ff8a3d'; g.strokeStyle = INK; g.lineWidth = 3; g.beginPath(); g.arc(b.x, b.y, rr, 0, 7); g.fill(); g.stroke();
     g.beginPath(); g.moveTo(b.x - rr, b.y); g.lineTo(b.x + rr, b.y); g.moveTo(b.x, b.y - rr); g.lineTo(b.x, b.y + rr); g.stroke();
     if (pop && pop.t > 0) { g.globalAlpha = Math.min(1, pop.t * 2); g.fillStyle = pop.c; g.font = '900 26px system-ui'; g.textAlign = 'center'; g.fillText(pop.s, W / 2, hoopY0 - 100 - (1 - pop.t) * 30 + 70); g.globalAlpha = 1; }
-    hud(g, W, `🏀 ${score} pts${streak >= 3 ? ' 🔥' : ''}`, `Q${q + 1} · ⏱ ${Math.max(0, Math.ceil(t))} s`);
+    hud(g, W, `🏀 ${score} pts${streak >= 3 ? ' 🔥' : ''}${rival ? ` · ${rival.name} ${ov?.sc ?? 0}` : ''}`, `Q${q + 1} · ⏱ ${Math.max(0, Math.ceil(t))} s`);
     if (banner > 0) { g.fillStyle = '#141014cc'; g.fillRect(0, H * 0.42, W, 64); g.fillStyle = '#fff'; g.font = '900 22px ui-rounded, system-ui'; g.textAlign = 'center'; g.fillText(`${q + 1}${q ? 'e' : 'er'} quart-temps : ${QN[q]}`, W / 2, H * 0.42 + 40); }
     if (!ball && shots === 0 && banner <= 0) { g.fillStyle = '#9a8592'; g.font = '600 14px system-ui'; g.textAlign = 'center'; g.fillText('Glisse vers le panier pour tirer', W / 2, H - 10); }
   };
+  // le ballon de l'autre : sa dernière position + on le fait voler entre deux envois (même gravité, même vent)
+  function otherBall() {
+    if (!ov || !ov.on) return null;
+    const a = Math.min(0.5, (performance.now() - ovAt) / 1000);
+    return { x: ov.x * W + ov.vx * W * a, y: ov.y * H + ov.vy * H * a + 0.5 * H * 1.6 * a * a, vx: ov.vx * W, vy: ov.vy * H + H * 1.6 * a };
+  }
+  const share = (force) => { if (!rival || (!force && performance.now() - sendT < 110)) return; sendT = performance.now(); rival.send({ on: ball ? 1 : 0, x: ball ? +(ball.x / W).toFixed(4) : 0, y: ball ? +(ball.y / H).toFixed(4) : 0, vx: ball ? +(ball.vx / W).toFixed(4) : 0, vy: ball ? +(ball.vy / H).toFixed(4) : 0, sc: score, q, n: shots }); };
+  const readOther = () => { if (!rival) return; const c = rival.get(); if (!c) return; const k = `${c.n}|${c.x}|${c.y}|${c.on}|${c.sc}`; if (k !== ovSeq) { ovSeq = k; ov = c; ovAt = performance.now(); } };
+  share(true);
   await countdown(g, W, H, draw);
   onSwipe(cv, (dx, dy, dt) => {
     if (ball || dy > -30 || banner > 0.6) return;
     const p = clamp(-dy / Math.max(dt, 0.08) / 900, 0.6, 1.6), dist = spot[1] - hoopY0;
     ball = { x: spot[0], y: spot[1], vx: dx * 2.2, vy: -Math.sqrt(2 * H * 1.6 * dist) * clamp(Math.sqrt(p) * 1.1, 0.8, 1.35), touched: false, done: false, buzzer: false };
-    shots++;
+    shots++; share(true);
   });
   const score2 = (h, swish) => {
     let s = spot[2], txt = '';
@@ -73,7 +86,10 @@ export async function basket({ root, lv = 1, imgs = {} }) {
   await new Promise((done) => loop((dt) => {
     if (banner > 0) banner -= dt; else t -= dt;
     if (pop) pop.t -= dt;
-    for (const h of hoops) { if (h.mult > 1 || made >= Math.max(0, 3 - lv) || q > 0) { h.x += h.dir * (h.mult > 1 ? 90 + lv * 10 : 40 + made * 6 + (lv - 1) * 12) * dt; const m = h.w() / 2 + 30; if (h.x < m) h.dir = 1; if (h.x > W - m) h.dir = -1; } }
+    gt += dt; readOther(); bumpCool -= dt;
+    // à deux : le panier bouge avec le temps (pareil sur les deux téléphones), pas avec tes paniers
+    if (rival) for (const h of hoops) { const m = h.w() / 2 + 30, sp = h.mult > 1 ? 0.9 + lv * 0.08 : q === 0 ? 0.25 + lv * 0.05 : 0.45 + lv * 0.07, ph = h.mult > 1 ? 2 : 0; h.x = W / 2 + Math.sin(gt * sp + ph) * (W / 2 - m); }
+    else for (const h of hoops) { if (h.mult > 1 || made >= Math.max(0, 3 - lv) || q > 0) { h.x += h.dir * (h.mult > 1 ? 90 + lv * 10 : 40 + made * 6 + (lv - 1) * 12) * dt; const m = h.w() / 2 + 30; if (h.x < m) h.dir = 1; if (h.x > W - m) h.dir = -1; } }
     // Orange le défenseur : il patrouille et saute quand le ballon arrive sur lui
     if (q === 1) {
       def.cool -= dt; def.jump = Math.max(0, def.jump - dt * 1.8);
@@ -85,6 +101,9 @@ export async function basket({ root, lv = 1, imgs = {} }) {
     if (ball) {
       const py = ball.y;
       ball.vy += H * 1.6 * dt; ball.vx += wind * dt; ball.x += ball.vx * dt; ball.y += ball.vy * dt;
+      // les deux ballons se cognent
+      const o2 = rival && otherBall();
+      if (o2 && bumpCool <= 0) { const dx = ball.x - o2.x, dy = ball.y - o2.y, d = Math.hypot(dx, dy); if (d < R * 1.9 && d > 0.01) { const nx = dx / d, ny = dy / d, rvx = ball.vx - o2.vx, rvy = ball.vy - o2.vy, dot = rvx * nx + rvy * ny; if (dot < 0) { ball.vx -= 1.0 * dot * nx; ball.vy -= 1.0 * dot * ny; } ball.x = o2.x + nx * R * 1.95; ball.y = o2.y + ny * R * 1.95; ball.touched = true; bumpCool = 0.35; if (typeof window !== 'undefined') window.__bkBumps = (window.__bkBumps || 0) + 1; pop = { s: 'Boing ! Vos ballons se cognent 💥', t: 1, c: '#5b8cff' }; navigator.vibrate?.(30); } }
       if (clock && Math.hypot(ball.x - clock.x, ball.y - clock.y) < 34) { t += 4; clock = null; pop = { s: '+4 s ⏱️', t: 0.9, c: '#3d8bff' }; }
       for (const h of hoops) {
         const y = hy(h), w = h.w();
@@ -97,12 +116,13 @@ export async function basket({ root, lv = 1, imgs = {} }) {
       if (ball.y > H + 40 || ball.x < -60 || ball.x > W + 60) { if (!ball.done) { streak = 0; if (!ball.blocked) pop = { s: 'Raté', t: 0.8, c: '#9a8592' }; } ball = null; nextSpot(); }
     }
     if (t <= 0 && ball && !ball.buzzer && q === 2) ball.buzzer = true;
-    draw();
+    share(); draw();
     if (t <= 0 && !ball) {
       if (q < 2) { q++; t = QT; banner = 1.8; if (q === 2) hoops.push({ x: W * 0.25, dir: -1, y0: hoopY0 + 70, mult: 2, w: () => clamp(70 - (lv - 1) * 2, 50, 70) }); nextSpot(); return; }
       done(); return false;
     }
   }));
+  ball = null; share(true);
   await finish(g, W, H, `${score} point${score > 1 ? 's' : ''} !`, `${made} paniers sur ${shots} tirs${blocks ? ` · ${blocks} contre${blocks > 1 ? 's' : ''} d’Orange` : ''}`);
   return score;
 }

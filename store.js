@@ -274,7 +274,14 @@ function setLeaf(path, v) {
   const parts = path.split('/'); let o = liveTree;
   for (const p of parts.slice(0, -1)) o = o[p] = o[p] && typeof o[p] === 'object' && !Array.isArray(o[p]) ? o[p] : {};
   if (v && typeof v === 'object' && !Array.isArray(v)) { o[parts.at(-1)] = {}; for (const [k, x] of Object.entries(flat(v))) setLeaf(path + '/' + k, x); }
+  else if (v == null) { delete o[parts.at(-1)]; prune(parts); } // effacé = vraiment parti (sinon il reste une coquille vide qui compte comme un coup)
   else o[parts.at(-1)] = v;
+}
+function prune(parts) {
+  for (let n = parts.length - 1; n > 0; n--) {
+    let o = liveTree; for (const p of parts.slice(0, n - 1)) { o = o?.[p]; if (!o) return; }
+    const k = parts[n - 1]; if (o[k] && typeof o[k] === 'object' && !Array.isArray(o[k]) && !Object.keys(o[k]).length) delete o[k]; else return;
+  }
 }
 function applyLeaves(leaves, clear) {
   if (clear) setLeaf(clear, null);

@@ -1043,7 +1043,7 @@ function imagesOf(r) {
 }
 // Les règles de chaque jeu, montrées dans une petite case au début
 const RULES = {
-  basket: ['Un vrai match en 3 quart-temps de 25 s. Glisse vers le panier pour tirer : la direction et la vitesse du geste comptent.', 'Q1 Échauffement : tu changes de place à chaque tir (de loin = 3 points), attention au vent.', 'Q2 Orange défend : il saute pour contrer ton tir ! Tire quand il est loin du chemin du ballon.', 'Q3 Double panier : un 2e panier doré vaut double. Touche le ⏱️ en l’air avec le ballon : +4 s.', 'Bonus : swish +1, 3 paniers d’affilée = en feu (+1), ballon doré ×2, panier au buzzer +3.'],
+  basket: ['À deux : vous jouez EN MÊME TEMPS sur le même terrain. Le ballon bleu, c’est celui de l’autre : vos ballons peuvent se cogner ! Un vrai match en 3 quart-temps de 25 s. Glisse vers le panier pour tirer : la direction et la vitesse du geste comptent.', 'Q1 Échauffement : tu changes de place à chaque tir (de loin = 3 points), attention au vent.', 'Q2 Orange défend : il saute pour contrer ton tir ! Tire quand il est loin du chemin du ballon.', 'Q3 Double panier : un 2e panier doré vaut double. Touche le ⏱️ en l’air avec le ballon : +4 s.', 'Bonus : swish +1, 3 paniers d’affilée = en feu (+1), ballon doré ×2, panier au buzzer +3.'],
   race: ['Vous roulez en même temps sur la même route.', 'Touche à gauche ou à droite de l’écran pour changer de voie.', 'Évite les voitures et les cônes : un choc te ralentit fort.', 'Flèches vertes = turbo, bidon N2O = nitro (très vite et rien ne t’arrête), huile = dérapage.', 'Le premier à passer la ligne d’arrivée (1 500 m) gagne.'],
   runner: ['Touche la DROITE de l’écran pour sauter (2 fois pour un double saut).', 'Touche la GAUCHE pour glisser sous les oiseaux (en l’air : pour redescendre vite).', 'Évite caisses, piques et trous. Tu as 3 vies.', 'Ramasse les pièces (+5) et l’étoile pour être invincible.', 'Le monde change en route : les toits (trous et plateformes), le souterrain (plafond bas, stalactites, lave, chauves-souris), puis la mer (touche pour nager, méduses et requins). +50 à chaque nouveau monde !', 'Chacun son tour : l’autre regarde ta partie en direct.'],
   penalty: ['L’un tire, l’autre est gardien, en même temps. Puis on échange : 5 tirs chacun, et mort subite en cas d’égalité.', 'Tireur : 1) touche la cage là où tu vises, 2) arrête la jauge de puissance. Vert = tir parfait, dur à arrêter. Rouge = trop fort, ça part au-dessus !', 'Gardien : touche l’endroit où tu plonges. La hauteur compte : en bas, tu n’arrêtes pas une lucarne.', 'Vous avez 5 secondes, et personne ne voit le choix de l’autre avant le tir.'],
@@ -1089,7 +1089,7 @@ function showGame(gm, rules = true) {
   openId = gm.id; $('#game-title').textContent = `${gm.emoji} ${gm.name}${gm.type === 'score' ? ` · Niveau ${lvOf(gm.id)}` : ''}`;
   $('#game-root').innerHTML = ''; $('#game').classList.remove('hidden');
   // les règles s'affichent toutes seules la première fois seulement (ensuite : bouton ?)
-  const RV = { runner: 3, memory: 3, penalty: 3, basket: 3, garden: 4, kitchen: 3 }, rk = `rules${RV[gm.id] || 2}_${gm.id}`; // règles changées → on les remontre une fois
+  const RV = { runner: 3, memory: 3, penalty: 3, basket: 4, garden: 4, kitchen: 3 }, rk = `rules${RV[gm.id] || 2}_${gm.id}`; // règles changées → on les remontre une fois
   if (rules && first && !localStorage.getItem(rk)) { localStorage.setItem(rk, '1'); showRules(gm); }
   $('#game-help').classList.toggle('hidden', !RULES[gm.id]); $('#game-help').onclick = () => showRules(gm);
   return $('#game-root');
@@ -1232,8 +1232,9 @@ async function openLiveDuel(gm, again = false, inv = again) {
     score = await gm.play({ root, imgs: imagesOf(me.role), lv: lvPlay(gm.id), rival, seed: round });
     if (!alive()) return;
     store.liveSet(me.code, `${P}/res/${me.role}`, { score, round });
-    root.innerHTML = `<div class="gpanel"><h3>Ton score : ${fmt(gm, score)}</h3><p class="muted rv-live">${esc(them)} roule encore…</p><div class="spinner"></div></div>`;
-    const t = setInterval(() => { const c = rival.get(); const el = root.querySelector('.rv-live'); if (c && el) el.textContent = `${them} roule encore : ${Math.floor(c.dist)} m`; }, 300); timers.push(t);
+    const rv0 = gm.id === 'race';
+    root.innerHTML = `<div class="gpanel"><h3>Ton score : ${fmt(gm, score)}</h3><p class="muted rv-live">${esc(them)} ${rv0 ? 'roule' : 'joue'} encore…</p><div class="spinner"></div></div>`;
+    const t = setInterval(() => { const c = rival.get(); const el = root.querySelector('.rv-live'); if (c && el) el.textContent = rv0 ? `${them} roule encore : ${Math.floor(c.dist)} m` : `${them} joue encore : ${c.sc || 0} pts`; }, 300); timers.push(t);
     await wait(() => L().res?.[o]?.round === round || !present(o));
     if (!alive()) return;
     if (L().res?.[o]?.round !== round) return leftGame();
@@ -2290,7 +2291,7 @@ const splashMin = new Promise((r) => setTimeout(r, 3000)); // laisser le temps a
 if (store.mode === 'demo') $('#demo-banner').classList.remove('hidden');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 // Mise à jour automatique : si une nouvelle version est en ligne, l'app se recharge toute seule (hors partie)
-const APP_V = 55; window.__APP_V = APP_V;
+const APP_V = 56; window.__APP_V = APP_V;
 const checkUpdate = async () => {
   try {
     const v = parseInt(await (await fetch('version.txt?' + Date.now(), { cache: 'no-store' })).text(), 10);

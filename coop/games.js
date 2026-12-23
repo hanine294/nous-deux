@@ -268,22 +268,22 @@ export const boat = {
     const cnt = (v) => parseInt(v || '0', 10) || 0;
     let myRow = cnt(api.g.row?.[me]), myTurn = cnt(api.g.turn?.[me]), rowAnim = { a: 0, b: 0 }, seenRow = { ...(api.g.row || {}) };
     // ce que JE fais s'affiche tout de suite chez moi (sans attendre l'aller-retour)
-    api.root.querySelector('#bt-row').onclick = () => { myRow++; rowAnim[me] = Date.now(); base = { ...base, dist: distNow(), speed: Math.min(200, base.speed + 18), at: Date.now() }; api.setPath(`row/${me}`, `${myRow}-${Math.random().toString(36).slice(2, 6)}`); };
+    api.root.querySelector('#bt-row').onclick = () => { myRow++; rowAnim[me] = Date.now(); base = { ...base, dist: distNow(), corr: 0, speed: Math.min(200, base.speed + 18), at: Date.now() }; api.setPath(`row/${me}`, `${myRow}-${Math.random().toString(36).slice(2, 6)}`); };
     api.root.querySelector('#bt-turn').onclick = () => { myTurn++; api.setPath(`turn/${me}`, `${myTurn}-${Math.random().toString(36).slice(2, 6)}`); };
     // le dessin suit la position partagée en douceur (elle arrive par petits paquets)
     // l'autre téléphone n'a pas la même heure : on estime le décalage avec les envois de l'hôte (le plus petit écart vu)
     let off = null; const offs = [];
-    let base = { dist: api.g.dist, speed: api.g.speed, at: Date.now() }, shownX = api.g.lane, lastFxHit = 0, lastLives = api.g.lives;
-    const distNow = () => Math.min(BT_GOAL, base.dist + (base.speed * (Date.now() - base.at)) / 1000);
+    let base = { dist: api.g.dist || 0, speed: api.g.speed || 40, at: Date.now() }, shownX = api.g.lane ?? 2, lastFxHit = 0, lastLives = api.g.lives;
+    const distNow = () => { const t = (Date.now() - base.at) / 1000; return Math.min(BT_GOAL, base.dist + base.speed * t + (base.corr || 0) * Math.min(1, t / 0.6)); };
     const myLane = () => { const G = api.g; if (api.host) return G.lane; const pend = Math.max(0, myTurn - (G.ack?.[me] || 0)); return Math.max(0, Math.min(BT_LANES - 1, G.lane + dir * pend)); };
     const laneX = (l) => 30 + (l + 0.5) * ((W - 60) / BT_LANES);
     const crocLane = (it, dd) => { const k = Math.floor(dd / 55 + it.d) % 4; return Math.max(0, Math.min(BT_LANES - 1, it.l + [0, 1, 0, -1][k])); };
     const fogFor = (d) => (d > 1300 && d < 2700 ? (Math.floor((d - 1300) / 350) % 2 ? 'b' : 'a') : null);
-    const stageOf = (d) => BT_STAGES.filter((s) => d >= s[0]).length - 1;
+    const stageOf = (d) => Math.max(0, BT_STAGES.filter((s) => d >= s[0]).length - 1);
     const draw = () => {
       if (!cv.isConnected) return;
       const G = api.g, d = distNow(), now = Date.now(), st = stageOf(d);
-      shownX += (myLane() - shownX) * 0.35; cv.__d = d; cv.__lane = myLane(); // pour les tests
+      const ml = myLane(); if (Number.isFinite(ml)) shownX += (ml - shownX) * 0.35; if (!Number.isFinite(shownX)) shownX = 2; cv.__d = d; cv.__lane = myLane(); // pour les tests
       // eau
       g.fillStyle = st === 2 ? '#4aa3d8' : st === 1 ? '#5f9fb6' : '#7cc6f2'; g.fillRect(0, 0, W, H);
       g.strokeStyle = '#ffffff55'; g.lineWidth = 2;
@@ -338,8 +338,9 @@ export const boat = {
         if (!api.host && G.hn) { offs.push(Date.now() - G.hn); if (offs.length > 40) offs.shift(); off = Math.min(...offs); age = Math.max(0, Math.min(1500, Date.now() - (G.hn + off) + 120)); }
         const target = Math.min(BT_GOAL, G.dist + (G.speed * age) / 1000), cur = distNow();
         // on rattrape en douceur au lieu de sauter
-        const d0 = Math.abs(target - cur) < 60 ? cur + (target - cur) * 0.5 : target;
-        base = { dist: d0, speed: G.speed, at: Date.now(), dist0: G.dist, speed0: G.speed };
+        // (sur un téléphone où les envois arrivent par à-coups, ça évitait les sauts : on corrige sur 0,6 s)
+        const far = !(Math.abs(target - cur) <= 260) || !Number.isFinite(cur); // (au début, la position peut ne pas être encore arrivée)
+        base = { dist: far ? target : cur, corr: far ? 0 : target - cur, speed: G.speed, at: Date.now(), dist0: G.dist, speed0: G.speed };
       }
       for (const r of ['a', 'b']) if (r !== me && G.row?.[r] && G.row[r] !== seenRow[r]) { seenRow[r] = G.row[r]; rowAnim[r] = Date.now(); }
       if (G.lives < lastLives) { lastFxHit = Date.now(); navigator.vibrate?.(150); }

@@ -808,3 +808,7 @@ button.danger { background:#ffe3e3; color:#b0002a; margin-top:6px; width:100%; }
 .al-row button.lock { opacity:.55; } button.mini { padding:4px 10px; font-size:13px; margin-top:4px; }
 
 .lvl-badge{display:inline-block;background:#ffd23f;border:2.5px solid #1d1420;border-radius:999px;padding:4px 14px;font-size:1.05em}
+
+.sp-found { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin:8px 0 4px; text-align:left; font-size:13px; }
+.sp-wl { display:flex; flex-wrap:wrap; gap:4px; margin-top:3px; max-height:84px; overflow:auto; }
+.sp-wl span { border:2px solid #141014; border-radius:8px; padding:1px 6px; font-weight:800; font-size:12px; background:#fff; }

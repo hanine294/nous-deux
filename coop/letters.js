@@ -223,6 +223,7 @@ function spPlay(api, ai) {
     const now = Date.now(), duo = now - lastWordAt[oth(r)] < 4000 && lastWordAt[oth(r)] > lastWordAt[r];
     lastWordAt[r] = now;
     api.setPath(`sc/${r}`, scoreOf(r) + pts + (duo ? 10 : 0)); if (duo) api.setPath(`sc/${oth(r)}`, scoreOf(oth(r)) + 10);
+    api.setPath(`wl/${r}`, [api.g.wl?.[r], w].filter(Boolean).join(','));
     api.setPath('bd', enc(cols)); api.setPath('last', { r, w, pts, duo: duo ? 1 : 0, n: (api.g.last?.n || 0) + 1, gold: idl.some(gold) ? 1 : 0 });
     return { ok: 1, w, pts, duo: duo ? 1 : 0 };
   };
@@ -291,6 +292,7 @@ function spPlay(api, ai) {
     <div class="sp-word" id="sp-word"></div>
     <div class="sp-row"><div class="sp-grid" id="sp-grid"></div></div>
     <div class="cw-btns"><button id="sp-ok" class="big">✅ Valider</button><button id="sp-clr" class="secondary">✖️ Effacer</button></div>
+    <div class="sp-found"><div><b style="color:${ME}">Tes mots</b><div id="sp-wm" class="sp-wl"></div></div><div><b style="color:${THEM}">Mots de ${esc(api.them)}</b><div id="sp-wt" class="sp-wl"></div></div></div>
     <p class="small muted" id="sp-tip">Un seul tableau pour vous deux. Touche les lettres dans l’ordre (au moins 3), puis Valider. <b style="color:${THEM}">En bleu</b> : les lettres que ${esc(api.them)} est en train de choisir. ⭐ = points ×2. Deux mots à moins de 4 s d’écart = 💞 +10 chacun !</p></div>`);
   const $ = (q) => api.root.querySelector(q), grid = $('#sp-grid');
   shake = () => { grid.classList.add('shake'); setTimeout(() => grid.classList.remove('shake'), 400); };
@@ -310,6 +312,8 @@ function spPlay(api, ai) {
       h += `<button data-id="${id}" class="sp-l ${si >= 0 ? 'sel' : ''} ${ti >= 0 ? 'them' : ''} ${gold(id) ? 'gold' : ''}">${l}<sub>${VAL[l]}</sub>${si >= 0 ? `<i>${si + 1}</i>` : ''}${ti >= 0 ? `<em>${ti + 1}</em>` : ''}</button>`;
     }
     if (h !== lastH) { lastH = h; grid.innerHTML = h; grid.classList.toggle('danger', danger); }
+    const wl = (r) => String(api.g.wl?.[r] || '').split(',').filter(Boolean).reverse().map((x) => `<span>${esc(x)}</span>`).join('') || '<small class="muted">aucun</small>';
+    const hm = wl(me), ht = wl(o); if ($('#sp-wm').innerHTML !== hm) $('#sp-wm').innerHTML = hm; if ($('#sp-wt').innerHTML !== ht) $('#sp-wt').innerHTML = ht;
     $('#sp-ok').disabled = left() <= 0 || w.length < 3;
   };
   grid.addEventListener('click', (e) => { const b = e.target.closest('[data-id]'); if (!b || left() <= 0) return; const id = +b.dataset.id, j = sel.indexOf(id); if (j >= 0) sel = sel.slice(0, j); else sel.push(id); sendSel(); render(); });

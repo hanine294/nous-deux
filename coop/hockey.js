@@ -117,6 +117,7 @@ function play(api, ai) {
     mal.x = clamp(puck.x + (d ? ux : -sx) * R, mal.r, W - mal.r); mal.y = clamp(puck.y + (d ? uy : -sy) * R, yMin, yMax);
     retreatUntil = performance.now() + 700;
   };
+  let midT = 0;
   const stepPuck = (dt) => {
     const isOwner = owner === me;
     puck.x += puck.vx * dt; puck.y += puck.vy * dt;
@@ -124,6 +125,8 @@ function play(api, ai) {
     walls(puck, isOwner);
     if (isOwner) {
       for (const [bx, by, br] of [...BUMPS, ...movers()]) { const dx = puck.x - bx, dy = puck.y - by, d = Math.hypot(dx, dy); if (d < PR + br && d > 0) { const nx = dx / d, ny = dy / d; puck.x = bx + nx * (PR + br); puck.y = by + ny * (PR + br); const vn = puck.vx * nx + puck.vy * ny; if (vn < 0) { puck.vx -= 1.9 * vn * nx; puck.vy -= 1.9 * vn * ny; } if (performance.now() - lastSnap > 70) send(me); } }
+      // palet arrêté pile sur la ligne du milieu : il glisse doucement vers mon camp (sinon personne ne peut le jouer)
+      if (Math.abs(puck.y - H / 2) < PR + 3 && Math.hypot(puck.vx, puck.vy) < 20) { midT += dt; if (midT > 0.8) { puck.vy = dirToMe * 140; midT = 0; send(me); } } else midT = 0;
       if (SNOW.some(([x1, y1, x2, y2]) => puck.x > x1 && puck.x < x2 && puck.y > y1 && puck.y < y2)) { const f2 = Math.exp(-2.2 * dt); puck.vx *= f2; puck.vy *= f2; }
       if (hit(puck, mal, mal) && (walls(puck, isOwner), unpin(), true)) { navigator.vibrate?.(12); if (performance.now() - lastSnap > 70) send(me); for (let k = 0; k < 5; k++) sparks.push({ x: puck.x, y: puck.y, a: Math.random() * 7, t: performance.now() }); }
       // étoile bonus touchée par le palet
